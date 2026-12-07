@@ -11231,8 +11231,9 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
        calidad > media del tier +7 (p 0,52) y baja si < media -9
        (p 0,42); disolución anual con riesgo 0,05 (+0,07 recursos<25,
        +0,05 calidad < media -7), nunca el equipo del jugador.
-     Referencia (120 carreras): T2 54,2 %, T1 16,7 % (antes 55 % y
-     13,3 %, previo al ajuste de rollPotential). */
+     Medición actual (7 dic 2026, 120 carreras PROG-i): T2 63,3 %,
+     T1 8,3 % (10/120), por debajo del objetivo 10-25 %; recalibración
+     en DCS-18. Detalle y guardas en README y progression-test. */
   /* Valor de mercado que pide cada categoría, del club más flojo al
      más fuerte de su tier. Son listones blandos: hay excepciones,
      pero hay que merecerlas. */
@@ -14237,7 +14238,10 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       year: s.year,
       age: s.age,
       role: s.role,
-      teamId: s.teamId,
+      /* s.teamId es el equipo al empezar el año: si se firmó en la
+         pretemporada (el debut, o tras esperar en el mercado) era null y
+         el año jugado contaba como «sin equipo». */
+      teamId: s.teamId || (stints.length ? stints[stints.length - 1].teamId : null),
       teamName: stints.length ? stints.map(function (x) { return x.teamName; }).join(' / ') : 'Sin equipo',
       tier: team ? team.tier : null,
       stints: stints.map(function (x) {
@@ -15270,6 +15274,14 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         if (t && (!t.tierHistory || typeof t.tierHistory !== 'object')) t.tierHistory = {};
       });
     }
+    /* FIX-03: años jugados con teamId null (firma en pretemporada). Solo
+       rellena el hueco con el equipo de la última etapa con mapas;
+       nunca cambia un teamId existente ni las estadísticas. */
+    (state.history || []).forEach(function (h) {
+      if (!h || h.teamId || !Array.isArray(h.stints)) return;
+      var played = h.stints.filter(function (x) { return x && x.teamId && x.acc && x.acc.maps > 0; });
+      if (played.length) h.teamId = played[played.length - 1].teamId;
+    });
     /* ranking (RANKING-01) aditivo e idempotente: crea rkLedger/rkSnap y
        siembra a los equipos sin rk. No reconstruye torneos pasados ni
        toca points, tier, tierHistory o history. */

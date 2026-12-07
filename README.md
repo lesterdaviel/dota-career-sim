@@ -82,10 +82,9 @@ equipo a mitad de temporada conservan el total anual con su desglose por etapa.
 
 ### Progresión y dificultad
 Los Tier 1/2/3 son **niveles internos del juego**, no una clasificación oficial. El
-catálogo mezcla nombres de organizaciones reales y ficticias; ratings, tiers y
-plantillas los genera el juego. No hay snapshot con fecha ni fuente de datos reales
-(`DCS.data.TEAM_SNAPSHOT.asOf === null`, `sources: []`). Cada equipo guarda
-`tierHistory[año]` (aditivo, no altera la simulación).
+catálogo son los 35 equipos del ranking DLTV (`TEAM_SNAPSHOT.asOf === '2026-11-23'`,
+con fuente); ratings, plantillas y la evolución de tiers los genera el juego. Cada
+equipo guarda `tierHistory[año]` (aditivo, no altera la simulación).
 
 Parámetros que gobiernan la progresión (comentario junto a `VALUE_BANDS`):
 - `rollPotential`: el que más decide llegar a T1 (fija el techo). Ajuste del 23 nov 2026:
@@ -96,14 +95,44 @@ Parámetros que gobiernan la progresión (comentario junto a `VALUE_BANDS`):
 - `generateOffers`: interés T1 ×0,18 con < 2 años pro y value < 65; ×1,55 con ≥ 2 años pro.
 - `ensureSafetyOffers`: red de seguridad en Tier 3 tras 2-3 temporadas sin equipo.
 - `evolveWorld`: ascenso si calidad > media del tier +7 (p 0,52), descenso si < media −9
-  (p 0,42); disolución anual con riesgo base 0,05.
+  (p 0,42); disolución anual con riesgo base 0,05 (con el catálogo lleno el club se
+  refunda en su tier actual, ver `world.dissolutions`).
 
-Medición de referencia (120 carreras, semillas `PROG-i`, tras el ajuste de
-`rollPotential`): llega a T2 el 54,2 %, a T1 el 16,7 %; años hasta T1 mediana 11
-(p10 7, p90 18); 33 % de temporadas sin equipo; títulos mediana 2 / p90 8 / máx 33;
-TI en 4 carreras (máx 6). Antes del ajuste: T2 55 %, T1 13,3 %, años a T1 mediana 11.
-Con 60 carreras `BAL`: TI por temporada en T1 13 %, títulos por carrera 4,22, GOAT 2/60.
-Para repetirla: `node tools/progression-test.js`.
+**Medición actual** (7 dic 2026, `node tools/progression-test.js`, determinista). Las
+cifras antiguas de este apartado (T1 16,7 %, 33 % sin equipo, TI en 4 carreras) eran
+de un motor anterior y ya no se reproducen.
+
+Muestra *inicial*: 120 carreras `PROG-0..119` (región, rol y arquetipo rotando), el
+jugador acepta siempre la oferta mejor pagada, nunca espera en el mercado de agentes
+libres y nunca acepta retirarse (las 120 duran 22 temporadas).
+
+| Métrica | Resultado | IC 95 % |
+|---|---|---|
+| Llega a Tier 2 o mejor | 76/120 (63,3 %) | 54,4-71,4 |
+| Llega a Tier 1 | 10/120 (8,3 %) | 4,6-14,7 |
+| Temporadas hasta el primer T1 (las 10) | p10 5 · mediana 9 · p90 16 · máx 19 | — |
+| Temporadas sin equipo (sin mapas) | 673/2640 (25,5 %) | 23,9-27,2 |
+| Carreras sin títulos | 80/120 (66,7 %) | 57,8-74,5 |
+| Títulos por carrera | p10 0 · mediana 0 · p90 4 · máx 8 | — |
+| Carreras con algún TI | 1/120 (máx 1) | 0,1-4,6 |
+
+Muestras forzadas (20 carreras `PROG-0..19` firmadas el primer año, miden retención):
+en Tier 2 → T2 20/20, T1 0/20, sin equipo 85/440 (19,3 %); en Tier 1 → T1 19/20,
+sin equipo 75/440 (17 %), títulos mediana 2 / p90 9 / máx 59, TI en 1/20 (máx 8).
+`tools/baseline-test.js` es otra muestra (20 carreras `AUDIT-i`, todas weu/mid/
+mechanical): títulos mediana 1 / p90 3 / máx 4 y 0 TI; no se compara con esta.
+
+Qué hace fallar el test (exit 1): invariantes de guardado/`tierHistory`/`teamId` y
+**guardas** de regresión puestas fuera del IC actual (T1 inicial 5-25 %, T2 inicial
+≥ 45 %, sin equipo < 35 %, forzada en T2 ≥ 90 % T2, forzada en T1 ≥ 80 % T1). Los
+**objetivos de diseño** solo se informan y hoy están **fuera**: T1 inicial 10-25 %
+(8,3 %), carreras sin títulos < 50 % (66,7 %), TI en ≥ 2 carreras (1). Su recalibración
+es DCS-18: no se ajustan fórmulas aquí para no regalar títulos antes del nuevo motor.
+
+Corregido en FIX-03: el año del debut (y cualquiera en que se firma en pretemporada)
+se guardaba con `teamId` vacío y contaba como «sin equipo»; el equipo no aparecía en
+Carrera → Equipos. Afectaba a 56 de las 2640 temporadas medidas. Las partidas
+existentes se reparan al cargar con el equipo de la última etapa con mapas.
 
 ---
 

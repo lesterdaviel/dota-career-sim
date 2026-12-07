@@ -1,18 +1,27 @@
 'use strict';
 /* Progresión de carrera sobre el artefacto real (dist/index.html vía
-   load-dist.js). `node tools/progression-test.js`.
-   Solo mide: no cambia fórmulas. Los rangos objetivo son hipótesis y se
-   informan, no se aseveran. Lo que hace fallar (exit 1) son invariantes:
-   (a) history estable tras guardar y cargar dos veces,
-   (b) todos los equipos tienen tierHistory (tras jugar y tras migrar),
-   (c) cargar no reescribe tierHistory,
-   (d) TEAM_SNAPSHOT fechado (catálogo DLTV del 2026-11-23) y con al menos una fuente.
-   Referencia (120 carreras PROG-i, tras ajustar rollPotential el 23 nov
-   2026): T2 54,2 %, T1 16,7 %, años a T1 mediana 11 (p10 7, p90 18), 33 %
-   de temporadas sin equipo, títulos mediana 2 / p90 8 / máx 33, TI en 4
-   carreras (máx 6). Antes del ajuste: T2 55 %, T1 13,3 %, años a T1
-   mediana 11, 34 % sin equipo, títulos p90 7 / máx 29, TI en 3 carreras.
-   «Años hasta T1» = nº de temporada (1-based) de la primera con tier 1. */
+   load-dist.js). `node tools/progression-test.js`. Determinista.
+
+   MUESTRAS (no se mezclan entre sí ni con baseline-test, que usa 20
+   carreras AUDIT-i todas weu/mid/mechanical):
+   - inicial: 120 carreras PROG-0..119, región/rol/arquetipo rotando; el
+     jugador acepta siempre la oferta de mayor salario y nunca espera en el
+     mercado de agentes libres (un jugador real puede esperar).
+   - mitad / élite: 20 carreras PROG-0..19 con firma forzada en un Tier 2 /
+     Tier 1 el primer año (mide la retención, no la llegada).
+   Denominadores: % de carreras sobre n carreras; «sin equipo» sobre el
+   total de temporadas de la muestra. Temporada sin equipo = ninguna etapa
+   con mapas (lo que el juego llama «Sin equipo»), no history.teamId vacío.
+
+   FALLA (exit 1):
+   1. Invariantes: history estable tras guardar/cargar dos veces; todos los
+      equipos con tierHistory (tras jugar y tras migrar); cargar no reescribe
+      tierHistory; TEAM_SNAPSHOT fechado con fuente; toda temporada con mapas
+      registra su teamId (FIX-03: el debut contaba como «sin equipo»).
+   2. GUARDS: cotas de regresión con margen sobre la medición actual, no
+      objetivos de diseño (justificación junto a GUARDS).
+   SOLO INFORMA: TARGETS de diseño aún no cumplidos; su recalibración es
+   DCS-18 y no se ajusta aquí. Cifras actuales en README («Progresión»). */
 const mem = {};
 global.localStorage = { setItem: (k, v) => (mem[k] = String(v)), getItem: k => (k in mem ? mem[k] : null), removeItem: k => delete mem[k] };
 require('./load-dist.js')();
@@ -62,7 +71,7 @@ function play(s) {
 
 function tierHistories(s) { return JSON.stringify(s.world.teams.map(t => [t.id, t.tierHistory])); }
 function allHaveTierHistory(s) { return s.world.teams.every(t => t && t.tierHistory && typeof t.tierHistory === 'object'); }
-function histKey(s) { return JSON.stringify(s.history.map(h => [h.tier, h.teamName])); }
+function histKey(s) { return JSON.stringify(s.history.map(h => [h.tier, h.teamName, h.teamId])); }
 
 function checkInvariants(s, label) {
   if (!allHaveTierHistory(s)) fail(label + ': equipo sin tierHistory tras jugar');
@@ -78,33 +87,48 @@ function checkInvariants(s, label) {
   });
   const stripped = JSON.parse(JSON.stringify(l2));
   stripped.world.teams.forEach(t => { if (t) delete t.tierHistory; });
+  /* partida antigua: el año jugado tras firmar en pretemporada sin teamId */
+  const h0 = stripped.history[0], last0 = h0 && (h0.stints || []).filter(x => x.acc && x.acc.maps > 0).pop();
+  if (last0 && h0.teamId === last0.teamId) h0.teamId = null;
   localStorage.setItem(DCS.store.KEY, JSON.stringify(stripped));
   const l3 = DCS.store.load();
   if (!l3 || !allHaveTierHistory(l3)) fail(label + ': migrate no crea tierHistory');
+  if (histKey(l3) !== before) fail(label + ': migrate no recupera el teamId de un año jugado');
   localStorage.removeItem(DCS.store.KEY);
 }
 
+function played(h) { return (h.stints || []).some(x => x.acc && x.acc.maps > 0); }
 function row(s) {
   const h = s.history || [], c = s.career || {};
   const firstT1 = h.findIndex(x => x.tier === 1);
   return {
     t2: h.some(x => x.tier === 2 || x.tier === 1), t1: firstT1 >= 0,
     yearsToT1: firstT1 >= 0 ? firstT1 + 1 : null,
-    seasons: h.length, idle: h.filter(x => !x.teamId).length,
+    seasons: h.length, idle: h.filter(x => !played(x)).length,
+    orphan: h.filter(x => played(x) && !x.teamId).length,
     titles: Array.isArray(c.titles) ? c.titles.length : (c.titles || 0), ti: c.tiWon || 0
   };
 }
 
 function q(v, p) { v = v.slice().sort((a, b) => a - b); return v.length ? v[Math.min(v.length - 1, Math.ceil(p * v.length) - 1)] : null; }
 function pct(n, d) { return d ? Math.round(n * 1000 / d) / 10 : 0; }
+/* IC 95 % de Wilson: cuánto ruido tiene un % con n observaciones */
+function wilson(k, n) {
+  if (!n) return [0, 0];
+  const z = 1.96, p = k / n, d = 1 + z * z / n, c = p + z * z / (2 * n), m = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n));
+  return [Math.round((c - m) / d * 1000) / 10, Math.round((c + m) / d * 1000) / 10];
+}
+function rate(k, n) { return { k, n, pct: pct(k, n), ic95: wilson(k, n) }; }
+function spread(v) { return { p10: q(v, 0.1), med: q(v, 0.5), p90: q(v, 0.9), max: v.length ? Math.max.apply(null, v) : null }; }
 function summary(rows) {
-  const y = rows.filter(r => r.t1).map(r => r.yearsToT1), ti = rows.map(r => r.ti), tt = rows.map(r => r.titles);
-  const seasons = rows.reduce((a, r) => a + r.seasons, 0), idle = rows.reduce((a, r) => a + r.idle, 0);
+  const n = rows.length, seasons = rows.reduce((a, r) => a + r.seasons, 0), idle = rows.reduce((a, r) => a + r.idle, 0);
   return {
-    n: rows.length, t2: pct(rows.filter(r => r.t2).length, rows.length), t1: pct(rows.filter(r => r.t1).length, rows.length),
-    yearsT1: { med: q(y, 0.5), p10: q(y, 0.1), p90: q(y, 0.9) }, idlePct: pct(idle, seasons),
-    titles: { med: q(tt, 0.5), p90: q(tt, 0.9), max: Math.max.apply(null, tt), zero: tt.filter(x => !x).length },
-    ti: { careers: ti.filter(x => x > 0).length, max: Math.max.apply(null, ti) }
+    n, t2: rate(rows.filter(r => r.t2).length, n), t1: rate(rows.filter(r => r.t1).length, n),
+    yearsT1: spread(rows.filter(r => r.t1).map(r => r.yearsToT1)), seasons: spread(rows.map(r => r.seasons)),
+    idle: rate(idle, seasons), titles: spread(rows.map(r => r.titles)),
+    noTitles: rate(rows.filter(r => !r.titles).length, n),
+    ti: rate(rows.filter(r => r.ti > 0).length, n), tiMax: Math.max.apply(null, rows.map(r => r.ti)),
+    orphan: rows.reduce((a, r) => a + r.orphan, 0)
   };
 }
 
@@ -134,8 +158,36 @@ function forced(tier) {
 
 const ini = summary(initial), mid = forced(2), eli = forced(1);
 console.log(JSON.stringify({ inicial: ini, mitad: mid, elite: eli }, null, 2));
-/* Hipótesis informativas (no fallan): T1 inicial 10-25 %, temporadas sin equipo < 40 %. */
-console.log('Hipótesis: T1 inicial 10-25 % → ' + (ini.t1 >= 10 && ini.t1 <= 25 ? 'dentro' : 'fuera') +
-  '; sin equipo < 40 % → ' + (ini.idlePct < 40 ? 'dentro' : 'fuera'));
-console.log('OK: progresión — inicial T2 ' + ini.t2 + '% / T1 ' + ini.t1 + '%, mitad T2 ' + mid.t2 + '% / T1 ' + mid.t1 +
-  '%, élite T2 ' + eli.t2 + '% / T1 ' + eli.t1 + '%, historial preservado');
+
+[['inicial', ini], ['mitad', mid], ['élite', eli]].forEach(([l, m]) => {
+  if (m.orphan) fail(l + ': ' + m.orphan + ' temporadas con mapas registradas sin teamId');
+});
+
+/* GUARDS (fallan): cotas de regresión sobre semillas fijas, por fuera del
+   IC 95 % de la medición actual, para que solo salten con un cambio real
+   del motor y no por ruido de muestra.
+   - T1 inicial ≥ 5 %: por debajo Tier 1 es inalcanzable en la práctica
+     (medido 10/120, IC 4,6-14,7). ≤ 25 %: techo de diseño, no se regala.
+   - T2 inicial ≥ 45 %: el escalón intermedio debe ser lo normal.
+   - Sin equipo < 35 % de temporadas: más es una carrera de banquillo
+     (medido 673/2640 = 25,5 %, IC 23,9-27,2; incluye los años finales de
+     un jugador que nunca acepta retirarse: las 120 duran 22 temporadas).
+   - Mitad: T2 ≥ 90 %; élite: T1 ≥ 80 % (firmar en un tier es jugarlo). */
+const GUARDS = [
+  ['T1 inicial ≥ 5 %', ini.t1.pct >= 5], ['T1 inicial ≤ 25 %', ini.t1.pct <= 25],
+  ['T2 inicial ≥ 45 %', ini.t2.pct >= 45], ['sin equipo inicial < 35 % de temporadas', ini.idle.pct < 35],
+  ['mitad T2 ≥ 90 %', mid.t2.pct >= 90], ['élite T1 ≥ 80 %', eli.t1.pct >= 80]
+];
+GUARDS.forEach(([label, ok]) => console.log('guarda   ' + (ok ? 'PASS' : 'FAIL') + '  ' + label));
+const broken = GUARDS.filter(g => !g[1]).map(g => g[0]);
+if (broken.length) fail('umbrales de guarda incumplidos: ' + broken.join('; '));
+
+/* TARGETS: objetivos de diseño, solo informan (recalibración en DCS-18). */
+[['T1 inicial 10-25 %', ini.t1.pct >= 10 && ini.t1.pct <= 25],
+ ['carreras sin títulos < 50 %', ini.noTitles.pct < 50],
+ ['TI ganado en ≥ 2 carreras de la muestra inicial', ini.ti.k >= 2]
+].forEach(([label, ok]) => console.log('objetivo ' + (ok ? 'dentro' : 'FUERA (DCS-18)') + '  ' + label));
+
+console.log('OK: progresión — inicial n=' + ini.n + ' T2 ' + ini.t2.pct + '% / T1 ' + ini.t1.k + '/' + ini.n + ' (' + ini.t1.pct +
+  '%), sin equipo ' + ini.idle.k + '/' + ini.idle.n + ' temp. (' + ini.idle.pct + '%), mitad T2 ' + mid.t2.pct + '% / T1 ' + mid.t1.pct +
+  '%, élite T1 ' + eli.t1.pct + '%; invariantes y guardas en verde');

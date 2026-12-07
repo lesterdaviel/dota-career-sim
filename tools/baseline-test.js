@@ -4,8 +4,10 @@
    regresión de balance. Se ejecuta con `node tools/baseline-test.js`
    (`--json` imprime solo las filas, para comparar con diff).
    No cambia balances ni mecánicas: solo juega y mide.
-   Cifras de referencia (nov 2026): títulos mediana 2 / p90 51 / máx 87;
-   TI mediana 0 / p90 6 / máx 14.
+   Cifras medidas (7 dic 2026): títulos mediana 1 / p90 3 / máx 4; TI 0 en
+   las 20 (mediana/p90/máx 0). Es una muestra distinta de progression-test
+   (todas weu/mid/mechanical, n=20): no se comparan sus porcentajes.
+   (Las de nov 2026, títulos p90 51 / TI p90 6, eran de otro motor.)
    ponytail: no fija umbrales de balance (solo determinismo y que toda carrera
    termine sola), porque el balance está en revisión; se añadirán cuando se corrija. */
 const mem = {};
