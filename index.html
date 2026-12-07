@@ -8956,6 +8956,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     snapshotRanking: snapshotRanking,
     rankSeasonClose: rankSeasonClose,
     rankSimPlacements: rkSimPlacements,
+    playBracket: rkPlayBracket,
     EXPECTATIONS: EXPECTATIONS
   };
 })(window.DCS = window.DCS || {});
@@ -10333,9 +10334,14 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     }).filter(Boolean);
     var placements = [{ teamId: team.id, p: placement }];
     var p = 1;
-    W.rankOrder(state, others, key).forEach(function (t) {
+    /* El resto del campo se ordena por un cuadro jugado entre ellos (mismo
+       motor y Rng propio que los torneos IA, nunca el de la carrera); el
+       equipo del jugador conserva el puesto que ganó. Siembra: rankOrder. */
+    var seeded = W.rankOrder(state, others, key);
+    var played = W.playBracket ? W.playBracket(state, template, seeded, key) : seeded.map(function (t) { return t.id; });
+    played.forEach(function (id) {
       if (p === placement) p++;
-      placements.push({ teamId: t.id, p: p });
+      placements.push({ teamId: id, p: p });
       p++;
     });
     return W.awardRanking(state, template, year, edition, placements,
@@ -11151,6 +11157,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     syncGroupFlags: syncGroupFlags,
     canEnterPlayoffs: canEnterPlayoffs,
     decideCut: decideCut,
+    awardLiveRanking: awardLiveRanking,
     cutOf: cutOf,
     usesGroupElim: usesGroupElim,
     sanitizeLive: sanitizeLive,

@@ -113,5 +113,33 @@ ok(ct.rk.last.some(x => x.n === champ.n && x.pl === 1), 'campeón sin rk.last pl
 const y5 = JSON.stringify(s5.world.teams.map(t => t.rk.y[y]));
 ok(W.rankSeasonClose(s5) === 0 && JSON.stringify(s5.world.teams.map(t => t.rk.y[y])) === y5, 'el ledger no impide puntuar dos veces');
 
-console.log('OK: aisim ' + eds.length + ' ediciones, favorito campeón ' + (favRate * 100).toFixed(1) + '% (' + RUNS + ' semillas), puesto medio fav ' +
+/* Torneo del jugador: su equipo conserva el puesto ganado y el resto del
+   campo sale de un cuadro jugado entre ellos (no del orden por fuerza). */
+let liveDiffers = 0, liveRuns = 0;
+for (let i = 0; i < 40; i++) {
+  const sl = newCareer('LIVE-' + i);
+  const reg = eds.find(e => e[1]);                       // una edición regional
+  const tpl = reg[0];
+  const pool = sl.world.teams.filter(t => t.region === reg[1]).slice(0, Math.min(tpl.field, 8));
+  if (pool.length < 4) continue;
+  const mine = pool[0], placement = 1 + (i % pool.length);
+  const live = { year: sl.year, edition: sl.year, region: reg[1], field: { teams: pool.map(t => ({ id: t.id })) } };
+  const key = W.rankKey(tpl, sl.year, sl.year, reg[1]);
+  const others = pool.slice(1);
+  const expected = W.playBracket(sl, tpl, W.rankOrder(sl, others, key), key);
+  const cur = DCS.runtime.get && DCS.runtime.get() ? DCS.runtime.get().cursor : null;
+  E.tournaments.awardLiveRanking(sl, live, mine, tpl, placement);
+  ok(!DCS.runtime.get || !DCS.runtime.get() || DCS.runtime.get().cursor === cur, 'el torneo del jugador consume el rng de la carrera');
+  const pl = id => { const t = W.getTeam(sl, id); return t.rk.last.length ? t.rk.last[t.rk.last.length - 1].pl : null; };
+  ok(pl(mine.id) === placement, 'el jugador no conserva su puesto');
+  const got = others.map(t => t.id).sort((a, b) => pl(a) - pl(b));
+  ok(JSON.stringify(got) === JSON.stringify(expected), 'el resto del campo no sale del cuadro jugado');
+  const seen = new Set(pool.map(t => pl(t.id)));
+  ok(seen.size === pool.length && Math.min(...seen) === 1 && Math.max(...seen) === pool.length, 'puestos del torneo del jugador no contiguos');
+  if (JSON.stringify(expected) !== JSON.stringify(W.rankOrder(sl, others, key).map(t => t.id))) liveDiffers++;
+  liveRuns++;
+}
+ok(liveRuns >= 20 && liveDiffers > 0, 'el cuadro jugado nunca difiere del orden por fuerza (' + liveDiffers + '/' + liveRuns + ')');
+
+console.log('OK: aisim torneo del jugador jugado (' + liveDiffers + '/' + liveRuns + ' distintos del orden por fuerza), ' + eds.length + ' ediciones, favorito campeón ' + (favRate * 100).toFixed(1) + '% (' + RUNS + ' semillas), puesto medio fav ' +
   (favSum / RUNS).toFixed(2) + ' vs flojo ' + (weakSum / RUNS).toFixed(2) + ', cierre ' + ms + ' ms');
