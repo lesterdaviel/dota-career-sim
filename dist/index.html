@@ -8338,8 +8338,11 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   }
 
   /* Llegar nuevo siempre cuesta química: más cuanto más se cambia. */
-  function newcomerPenalty(state) {
-    var p = state.player;
+  function newcomerPenalty(state) { return newcomerPenaltyOf(state.player); }
+
+  /* CORE-02: penalización de sinergia por un fichaje, para cualquier
+     miembro {teamChanges, attrs:{team, adapt}}; sin state. */
+  function newcomerPenaltyOf(p) {
     return 6 + Math.min(10, p.teamChanges * 1.6) - (p.attrs.team + p.attrs.adapt) / 40;
   }
 
@@ -8797,6 +8800,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     hasActiveTeam: hasActiveTeam,
     teamStrength: teamStrength,
     lineupStrength: lineupStrength,
+    newcomerPenaltyOf: newcomerPenaltyOf,
     rosterQuality: rosterQuality,
     joinTeam: joinTeam,
     leaveTeam: leaveTeam,
@@ -9071,15 +9075,23 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
    * Genera la línea estadística del jugador en un mapa.
    * f = qué tan por encima/debajo de la media compite hoy.
    */
+  /* Adaptador Player Career: el perfil sale de state.player. */
   function statLine(state, rng, level, win, ctx) {
     var p = state.player;
-    var role = DCS.data.ROLES[p.role];
+    return statLineFor({ role: p.role, archetype: p.archetype, cons: p.attrs.cons }, rng, level, win, ctx);
+  }
+
+  /* CORE-02: línea estadística de cualquier jugador (protagonista o NPC)
+     a partir de un perfil explícito {role, archetype?, cons}; sin state.
+     Sin arquetipo, dispersión neutra (variance 1). */
+  function statLineFor(prof, rng, level, win, ctx) {
+    var role = DCS.data.ROLES[prof.role];
     var model = role.statModel;
-    var arch = DCS.data.ARCHETYPES[p.archetype];
+    var arch = DCS.data.ARCHETYPES[prof.archetype];
 
     var f = U.clamp((level - 55) / 32, -1.35, 1.45);
     /* dispersión individual: los agresivos e inconsistentes oscilan más */
-    var varMul = arch.variance * (1.30 - p.attrs.cons / 200) * ((ctx && ctx.varMul) || 1);
+    var varMul = (arch ? arch.variance : 1) * (1.30 - prof.cons / 200) * ((ctx && ctx.varMul) || 1);
     /* rendimiento del equipo en ese mapa arrastra las estadísticas */
     var teamPull = ((ctx && ctx.teamLevel) || level) - level;
     f += U.clamp(teamPull / 90, -0.25, 0.25);
@@ -9247,6 +9259,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     simulateSeries: simulateSeries,
     simulateTeamMap: simulateTeamMap,
     simulateTeamSeries: simulateTeamSeries,
+    statLineFor: statLineFor,
     stepOpenSeries: stepOpenSeries,
     mapBounds: mapBounds,
     statLine: statLine
@@ -9367,6 +9380,9 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
    * @param {Object} acc  acumulador de estadísticas (sumas por mapa)
    * @param {Object} ctx  { role, tournaments:[], oppLevel, tier, maps }
    */
+  /* CORE-02: state solo hace falta si ctx.role falta (adaptador de carrera).
+     ctx.rng explícito: un Rng, o null = sin ruido subjetivo; si no viene,
+     se usa el runtime global como siempre. */
   function rate(state, acc, ctx) {
     if (!acc || !acc.maps) return null;
     var role = DCS.data.ROLES[ctx.role || state.player.role];
@@ -9403,7 +9419,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     var rating = 22 + raw * 74;
 
     /* pequeña dosis de subjetividad: la percepción nunca es exacta */
-    var rng = DCS.runtime.get();
+    var rng = ctx.rng !== undefined ? ctx.rng : DCS.runtime.get();
     if (rng) rating += rng.gauss(0, 1.8);
 
     /* muestras cortas tiran hacia la media: 8 mapas no son una temporada */

@@ -173,4 +173,37 @@ try {
   }
 } finally { DCS.game.state = savedGame; }
 
+/* CORE-02 (3/n): statLineFor, rate y newcomerPenaltyOf con entradas explícitas */
+{
+  const st = S.newState({ seed: 'SL-1', name: 'T', nick: 't', nationality: 'España', region: 'weu', role: 'mid', archetype: 'aggressive' });
+  const p = st.player;
+  // el adaptador statLine(state) == statLineFor(perfil del protagonista) lo cubre CAREER_REF (las líneas entran en la huella)
+  const acc = DCS.engine.stats.blank(p.role);
+  acc.maps = 30; acc.wins = 17; acc.losses = 13;
+  const rctx = { role: 'carry', tournaments: [{ placement: 2, field: 'regional', prestige: 6 }], oppLevel: 60, tier: 2 };
+  DCS.game.state = trap;
+  try {
+    // NPC sin arquetipo: línea completa, determinista, sin state
+    const npc = { role: 'pos5', cons: 55 };
+    const l1 = M.statLineFor(npc, new Rng('NPC', 0), 62, true, { teamLevel: 60 });
+    assert.deepStrictEqual(M.statLineFor(npc, new Rng('NPC', 0), 62, true, { teamLevel: 60 }), l1, 'statLineFor no determinista');
+    assert.ok(Object.keys(l1).length > 3 && Object.values(l1).every(Number.isFinite), 'statLineFor incompleta');
+    // el arquetipo cambia la dispersión: agresivo != neutro con la misma semilla
+    const prof = { role: p.role, archetype: p.archetype, cons: p.attrs.cons };
+    assert.notDeepStrictEqual(M.statLineFor(prof, new Rng('PL', 0), 70, false, null),
+      M.statLineFor({ role: p.role, cons: p.attrs.cons }, new Rng('PL', 0), 70, false, null), 'arquetipo ignorado');
+    // rate sin state: con rng explícito determinista; con null sin ruido ni tiradas
+    const r1 = DCS.engine.performance.rate(null, acc, Object.assign({ rng: new Rng('RT', 0) }, rctx));
+    assert.strictEqual(DCS.engine.performance.rate(null, acc, Object.assign({ rng: new Rng('RT', 0) }, rctx)), r1, 'rate no determinista');
+    const quiet = Object.assign({ rng: null }, rctx);
+    assert.strictEqual(DCS.engine.performance.rate(null, acc, quiet), DCS.engine.performance.rate(null, acc, quiet));
+    assert.ok(r1 >= 5 && r1 <= 99);
+    assert.strictEqual(W.newcomerPenaltyOf({ teamChanges: 2, attrs: { team: 40, adapt: 40 } }), 6 + 3.2 - 2);
+  } finally { DCS.game.state = savedGame; }
+  // rate de carrera (sin ctx.rng) sigue usando el runtime global; su equivalencia la fijan baseline/progression
+  DCS.runtime.bind(st);
+  const rc = DCS.engine.performance.rate(st, acc, rctx);
+  assert.ok(rc >= 5 && rc <= 99);
+}
+
 console.log('OK: engine (carrera idéntica a la referencia ' + hash.slice(0, 12) + ')');
