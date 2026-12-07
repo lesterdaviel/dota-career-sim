@@ -14896,33 +14896,147 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     return state;
   }
 
+  /* FIX-01 · integridad de guardado. Copia de seguridad = la partida tal
+     como estaba al empezar la sesión o el año; nunca se borra una partida
+     sin que el jugador lo pida, y un guardado dañado se aparta, no se pisa. */
+  var BACKUP_KEY = KEY + '.bak';
+  var CORRUPT_KEY = KEY + '.corrupt';
+  var lastError = null;     /* 'quota' | 'write' | 'serialize' | 'blocked' | null */
+  var loadIssue = null;     /* { code, hasBackup } tras un load() fallido */
+  var backupYear = null;    /* año de la última copia (null = aún no en esta sesión) */
+
+  function lsGet(k) {
+    if (!available) return null;
+    try { return window.localStorage.getItem(k); } catch (e) { return null; }
+  }
+  function isQuota(e) {
+    return !!e && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+      e.code === 22 || e.code === 1014);
+  }
+  /** null si se escribió; si no, el código del error. */
+  function lsSet(k, v) {
+    if (!available) return 'blocked';
+    try { window.localStorage.setItem(k, v); return null; }
+    catch (e) { return isQuota(e) ? 'quota' : 'write'; }
+  }
+
+  /** Forma mínima de una partida. strict = tras migrar. Devuelve el fallo o null. */
+  function validate(s, strict) {
+    if (!s || typeof s !== 'object' || Array.isArray(s)) return 'notObject';
+    if (!s.player || typeof s.player !== 'object') return 'player';
+    if (!s.world || !Array.isArray(s.world.teams)) return 'world';
+    if (typeof s.year !== 'number' || !isFinite(s.year)) return 'year';
+    if (s.seed == null) return 'seed';
+    if (strict) {
+      if (!s.career || typeof s.career !== 'object') return 'career';
+      if (!Array.isArray(s.history)) return 'history';
+      if (!s.player.attrs || typeof s.player.attrs !== 'object') return 'attrs';
+    }
+    return null;
+  }
+
+  /** JSON → { state } migrado y válido, o { error }. No toca el almacenamiento. */
+  function revive(json) {
+    if (!json || typeof json !== 'string') return { error: 'empty' };
+    var s;
+    try { s = JSON.parse(json); } catch (e) { return { error: 'corrupt' }; }
+    if (validate(s, false)) return { error: 'invalid' };
+    if (s.version && s.version > VERSION) return { error: 'newer' };
+    try { migrate(s); } catch (e) {
+      if (typeof console !== 'undefined' && console.warn) console.warn('[DCS] migración fallida', e);
+      return { error: 'migrate' };
+    }
+    if (validate(s, true)) return { error: 'invalid' };
+    return { state: s };
+  }
+
+  /** Copia el guardado actual (si es legible) antes de pisarlo. */
+  function rotateBackup(year) {
+    var cur = lsGet(KEY);
+    if (!cur) return;
+    /* una vez por sesión y año, salga o no: sin reintentos en cada acción */
+    backupYear = year;
+    var parsed = null;
+    try { parsed = JSON.parse(cur); } catch (e) { parsed = null; }
+    if (!parsed || validate(parsed, false)) return;
+    /* best-effort: sin hueco para la copia, el guardado principal sigue mandando */
+    lsSet(BACKUP_KEY, cur);
+  }
+
   function save(state) {
     if (!state) return false;
     DCS.runtime.sync(state);
     if (silent) return false;
     state.savedAt = Date.now();
     var json;
-    try { json = JSON.stringify(state); } catch (e) { return false; }
+    try { json = JSON.stringify(state); } catch (e) { lastError = 'serialize'; return false; }
     memory = json;
-    if (!available) return false;
-    try { window.localStorage.setItem(KEY, json); return true; }
-    catch (e) { return false; }
+    if (!available) { lastError = 'blocked'; return false; }
+    if (backupYear !== state.year) rotateBackup(state.year);
+    lastError = lsSet(KEY, json);
+    /* Cupo lleno: la partida en curso pesa más que su copia de seguridad. */
+    if (lastError === 'quota' && lsGet(BACKUP_KEY)) {
+      try { window.localStorage.removeItem(BACKUP_KEY); } catch (e) { }
+      lastError = lsSet(KEY, json);
+    }
+    return !lastError;
   }
 
   function load() {
-    var json = null;
-    if (available) {
-      try { json = window.localStorage.getItem(KEY); } catch (e) { json = null; }
-    }
-    if (!json) json = memory;
+    loadIssue = null;
+    var json = lsGet(KEY) || memory;
     if (!json) return null;
-    var state;
-    try { state = JSON.parse(json); } catch (e) { return null; }
-    if (!state || !state.player || !state.world) return null;
-    if (state.version && state.version > VERSION) return null;
-    migrate(state);
+    var r = revive(json);
+    if (r.error) {
+      loadIssue = { code: r.error, hasBackup: !!backupInfo() };
+      return null;
+    }
+    DCS.runtime.bind(r.state);
+    return r.state;
+  }
+
+  /** Resumen de la copia de seguridad si es recuperable, o null. */
+  function backupInfo() {
+    var r = revive(lsGet(BACKUP_KEY));
+    if (!r.state) return null;
+    return { nick: r.state.player.nick, year: r.state.year, savedAt: r.state.savedAt || null };
+  }
+
+  /** Escribe un estado ya validado como partida principal, apartando antes la actual. */
+  function adopt(state, stashCurrent) {
+    var cur = lsGet(KEY);
+    if (cur) {
+      if (stashCurrent === 'corrupt') lsSet(CORRUPT_KEY, cur);
+      else rotateBackup(state.year);
+    }
+    backupYear = state.year;
+    var json;
+    try { json = JSON.stringify(state); } catch (e) { lastError = 'serialize'; return { ok: false, error: 'serialize' }; }
+    memory = json;
+    lastError = available ? lsSet(KEY, json) : 'blocked';
+    if (lastError && lastError !== 'blocked') return { ok: false, error: lastError };
+    loadIssue = null;
     DCS.runtime.bind(state);
-    return state;
+    return { ok: true, state: state };
+  }
+
+  function restoreBackup() {
+    var r = revive(lsGet(BACKUP_KEY));
+    if (!r.state) return { ok: false, error: r.error };
+    /* el guardado dañado se aparta en .corrupt, no se borra */
+    return adopt(r.state, 'corrupt');
+  }
+
+  function importJson(json) {
+    var r = revive(json);
+    if (!r.state) return { ok: false, error: r.error };
+    return adopt(r.state, loadIssue ? 'corrupt' : 'backup');
+  }
+
+  /** Texto exportable: la partida en curso o, si no carga, el guardado tal cual. */
+  function exportJson(state) {
+    if (state) { DCS.runtime.sync(state); return JSON.stringify(state); }
+    return lsGet(KEY) || memory || null;
   }
 
   /** Aditiva: nunca borra la partida. Rellena logo si el nombre coincide con el catálogo. */
@@ -15210,7 +15324,12 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   }
 
   function clear() {
+    /* Un guardado que no carga se aparta en .corrupt antes de quitarlo. */
+    var cur = lsGet(KEY);
+    if (cur && !revive(cur).state) lsSet(CORRUPT_KEY, cur);
     memory = null;
+    loadIssue = null;
+    backupYear = null;
     if (available) { try { window.localStorage.removeItem(KEY); } catch (e) { } }
   }
 
@@ -15250,6 +15369,71 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     };
   }
 
+  /* FIX-01: textos de guardado y recuperación (los catálogos ya están registrados) */
+  if (DCS.i18n && DCS.i18n.catalogs) {
+    var SAVE_I18N = {
+      es: {
+        err: {
+          quota: 'No se ha podido guardar: el almacenamiento del navegador está lleno. Exporta la partida desde la portada para no perder progreso.',
+          write: 'No se ha podido guardar la partida en el navegador. Exporta la partida desde la portada como copia.',
+          serialize: 'No se ha podido preparar el guardado de la partida. Exporta la partida desde la portada como copia.'
+        },
+        load: {
+          corrupt: 'El archivo de guardado está dañado y no se puede leer.',
+          invalid: 'El guardado no tiene la forma de una partida válida.',
+          migrate: 'El guardado no se ha podido actualizar a esta versión del juego.',
+          newer: 'El guardado es de una versión más nueva del juego.',
+          empty: 'No hay datos de partida.',
+          quota: 'No hay espacio en el navegador para guardar la partida.',
+          write: 'El navegador no ha permitido guardar la partida.',
+          serialize: 'No se ha podido preparar la partida.'
+        },
+        recover: {
+          title: 'No se ha podido abrir tu carrera.',
+          backup: 'Hay una copia de seguridad de {{nick}} ({{year}}) que puedes restaurar.',
+          noBackup: 'No hay copia de seguridad. Exporta el guardado dañado antes de empezar otra carrera.',
+          restore: 'Restaurar copia de seguridad',
+          'new': 'Empezar una carrera nueva'
+        },
+        export: 'Exportar partida',
+        exportDamaged: 'Exportar guardado dañado',
+        import: 'Importar partida',
+        importConfirm: 'La partida importada sustituirá a la actual (quedará como copia de seguridad). ¿Continuar?'
+      },
+      en: {
+        err: {
+          quota: 'Could not save: browser storage is full. Export your career from the home screen so you do not lose progress.',
+          write: 'Could not save the career in this browser. Export it from the home screen as a backup.',
+          serialize: 'Could not prepare the save. Export your career from the home screen as a backup.'
+        },
+        load: {
+          corrupt: 'The save file is damaged and cannot be read.',
+          invalid: 'The save does not look like a valid career.',
+          migrate: 'The save could not be updated to this version of the game.',
+          newer: 'The save comes from a newer version of the game.',
+          empty: 'There is no career data.',
+          quota: 'There is no room in the browser to store the career.',
+          write: 'The browser did not allow the career to be saved.',
+          serialize: 'The career could not be prepared.'
+        },
+        recover: {
+          title: 'Your career could not be opened.',
+          backup: 'There is a backup of {{nick}} ({{year}}) you can restore.',
+          noBackup: 'There is no backup. Export the damaged save before starting a new career.',
+          restore: 'Restore backup',
+          'new': 'Start a new career'
+        },
+        export: 'Export career',
+        exportDamaged: 'Export damaged save',
+        import: 'Import career',
+        importConfirm: 'The imported career will replace the current one (kept as a backup). Continue?'
+      }
+    };
+    ['es', 'en'].forEach(function (code) {
+      if (DCS.i18n.catalogs[code]) DCS.i18n.catalogs[code].save = SAVE_I18N[code];
+    });
+  }
+
   DCS.store = {
     KEY: KEY,
     VERSION: VERSION,
@@ -15263,7 +15447,17 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     migrate: migrate,
     hasSave: hasSave,
     clear: clear,
-    peek: peek
+    peek: peek,
+    BACKUP_KEY: BACKUP_KEY,
+    CORRUPT_KEY: CORRUPT_KEY,
+    validate: validate,
+    revive: revive,
+    backupInfo: backupInfo,
+    restoreBackup: restoreBackup,
+    importJson: importJson,
+    exportJson: exportJson,
+    lastError: function () { return lastError; },
+    loadIssue: function () { return loadIssue; }
   };
 })(window.DCS = window.DCS || {});
 
@@ -15300,6 +15494,33 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       var c = game.state.career;
       if (p.reputation > c.peakReputation) c.peakReputation = Math.round(p.reputation);
       DCS.store.save(game.state);
+      /* FIX-01: avisa una vez cada vez que el guardado pasa a fallar.
+         'blocked' ya lo explica la portada (solo vive en la pestaña). */
+      var err = DCS.store.lastError();
+      if (err && err !== 'blocked' && err !== game.saveError && DCS.ui && DCS.ui.app && DCS.ui.app.toast) {
+        DCS.ui.app.toast(DCS.t('save.err.' + err, null, 'No se ha podido guardar la partida.'));
+      }
+      game.saveError = err;
+    },
+
+    saveError: null,
+
+    /** Texto JSON de la partida (o del guardado dañado si no carga). */
+    exportSave: function () {
+      return DCS.store.exportJson(game.state);
+    },
+
+    /** Sustituye la partida por un JSON importado y validado. */
+    importSave: function (json) {
+      var out = DCS.store.importJson(json);
+      if (out.ok) game.state = out.state;
+      return out;
+    },
+
+    restoreBackup: function () {
+      var out = DCS.store.restoreBackup();
+      if (out.ok) game.state = out.state;
+      return out;
     },
 
     /** Ejecuta la siguiente fase de la temporada */
@@ -17146,6 +17367,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
 
   S.home = function () {
     var save = DCS.store.peek();
+    /* FIX-01: hay guardado pero no carga → recuperación, nunca «empezar» a secas */
+    var issue = !save && DCS.store.hasSave() ? DCS.store.loadIssue() : null;
     var h2 = function (k, v) { return t('v2.home2.' + k, v); };
     var row = function (k, v, cls) {
       return '<div class="bx-file-row' + (cls ? ' ' + cls : '') + '"><dt>' + k + '</dt><dd>' + v + '</dd></div>';
@@ -17168,10 +17391,26 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       html += c.btn(t('home.continueCareer'), 'continue', { variant: 'primary', size: 'lg' }) +
         '<button type="button" class="btn btn-lg" data-action="home-new-ask" aria-controls="bx-home-confirm" aria-expanded="false">' +
         t('home.newCareer') + '</button>';
+    } else if (issue) {
+      if (issue.hasBackup) html += c.btn(t('save.recover.restore'), 'save-restore', { variant: 'primary', size: 'lg' });
+      html += c.btn(t('save.recover.new'), 'new-career', { size: 'lg' });
     } else {
       html += c.btn(h2('start'), 'new-career', { variant: 'primary', size: 'lg' });
     }
     html += '</div>';
+    if (issue) {
+      var bk = issue.hasBackup ? DCS.store.backupInfo() : null;
+      html += '<div class="bx-home-confirm save-recover" role="alert">' +
+        '<p><strong>' + t('save.recover.title') + '</strong> ' + t('save.load.' + issue.code, null, t('save.load.corrupt')) + '</p>' +
+        '<p>' + (bk ? t('save.recover.backup', { nick: c.esc(bk.nick), year: bk.year }) : t('save.recover.noBackup')) + '</p>' +
+        '</div>';
+    }
+    /* Exportar / importar: copia manual fuera del navegador. */
+    html += '<div class="bx-home-foot save-tools">' +
+      (save || issue ? '<button type="button" class="about-link" data-action="save-export">' + t(issue ? 'save.exportDamaged' : 'save.export') + '</button>' : '') +
+      '<button type="button" class="about-link" data-action="save-import">' + t('save.import') + '</button>' +
+      '<input type="file" id="dcs-import-file" accept=".json,application/json" hidden>' +
+      '</div>';
     /* Nueva carrera con partida: aviso inline, nunca window.confirm. */
     if (save) {
       html += '<div class="bx-home-confirm" id="bx-home-confirm" role="alertdialog" aria-modal="false"' +
@@ -21090,8 +21329,36 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
             DCS.game.persist();
             app.go(DCS.game.state.finished ? 'legacy' : 'dashboard');
           }
+          else if (DCS.store.loadIssue()) app.go('home');   /* portada con recuperación */
           else app.toast(DCS.t('game.noSave', null, 'No hay ninguna partida guardada.'));
           return;
+
+        /* FIX-01: copia de seguridad, exportar e importar */
+        case 'save-restore': {
+          var rs = DCS.game.restoreBackup();
+          if (rs.ok) app.go(rs.state.finished ? 'legacy' : 'dashboard');
+          else app.toast(DCS.t('save.load.' + rs.error, null, DCS.t('save.load.corrupt')));
+          return;
+        }
+
+        case 'save-export': {
+          var json = DCS.game.exportSave();
+          if (!json) { app.toast(DCS.t('game.noSave', null, 'No hay ninguna partida guardada.')); return; }
+          var nick = (DCS.game.state && DCS.game.state.player && DCS.game.state.player.nick) || 'partida';
+          var a = document.createElement('a');
+          a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+          a.download = 'dota-career-sim-' + String(nick).replace(/[^\w-]+/g, '_') + '-' + (new Date()).toISOString().slice(0, 10) + '.json';
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 0);
+          return;
+        }
+
+        case 'save-import': {
+          var inp = document.getElementById('dcs-import-file');
+          if (inp) { inp.value = ''; inp.click(); }
+          return;
+        }
 
         case 'go-home':
           app.go('home');
@@ -21704,6 +21971,21 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         app.handle(el.getAttribute('data-action'), el.getAttribute('data-value'));
       });
       document.addEventListener('keydown', app.keydown);
+      /* FIX-01: importar partida desde un .json exportado */
+      document.addEventListener('change', function (e) {
+        var inp = e.target;
+        if (!inp || inp.id !== 'dcs-import-file' || !inp.files || !inp.files[0]) return;
+        var file = inp.files[0];
+        var reader = new FileReader();
+        reader.onload = function () {
+          if (DCS.store.peek() && !confirm(DCS.t('save.importConfirm'))) return;
+          var out = DCS.game.importSave(String(reader.result || ''));
+          if (out.ok) app.go(out.state.finished ? 'legacy' : 'dashboard');
+          else app.toast(DCS.t('save.load.' + out.error, null, DCS.t('save.load.corrupt')));
+        };
+        reader.onerror = function () { app.toast(DCS.t('save.load.corrupt')); };
+        reader.readAsText(file);
+      });
       /* El evento toggle no burbujea: se escucha en fase de captura.
          Solo recuerda lo que el jugador abre o cierra; no toca la partida. */
       document.addEventListener('toggle', function (e) {
