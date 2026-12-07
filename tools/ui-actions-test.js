@@ -93,6 +93,12 @@ for (const k of Object.keys(calls)) {
 for (const [k, [n]] of Object.entries(Object.assign({}, READS, EXCEPTIONS))) {
   if ((calls[k] || 0) !== n) bad.push('A2 recuento cambiado: ' + k + ' esperado ' + n + ', hay ' + (calls[k] || 0));
 }
+/* A1b (FIX-07b): escrituras directas de estado en la UI, sin motor ni DCS.game */
+const DIRECT_STATE = [/\.pending\s*=(?!=)/g, /winnerOverlaySeen\s*(=(?!=)|\.push\()/g];
+DIRECT_STATE.forEach(re => {
+  const hits = ui.match(re) || [];
+  if (hits.length) bad.push('A1 escritura directa de estado en la UI: ' + re + ' x' + hits.length);
+});
 if (process.argv.includes('--dump')) console.log(JSON.stringify(calls, null, 1));
 if (bad.length) { bad.forEach(b => console.log('FALLO ' + b)); process.exit(1); }
 
@@ -251,6 +257,39 @@ assert.strictEqual(DCS.runtime.get().cursor, cur, 'A4: cursor del rng restaurado
 assert.strictEqual(DCS.runtime.state, G.state, 'A4: runtime ligado al estado restaurado');
 r = once('acceptOfferAndMail tras rollback', () => G.acceptOfferAndMail(off.id));
 assert(r.ok, 'tras el rollback la acción funciona');
+
+/* FIX-07b: negociar, overlay de campeón, inversión en dos pasos y pending */
+{
+  let s7 = fresh();
+  const oid = s7.offers[0].id;
+  r = once('negotiateOffer', () => G.negotiateOffer(oid));
+  assert(r.ok, 'negociar la primera vez');
+  noop('negotiateOffer agotada', () => G.negotiateOffer(oid));
+  noop('negotiateOffer inexistente', () => G.negotiateOffer('nope'));
+  /* rollback: si el motor lanza, estado y rng vuelven atrás y no se guarda */
+  const oid2 = G.state.offers.find(o => !o.negotiated).id;
+  const realNeg = E.market.negotiateOffer;
+  E.market.negotiateOffer = function (st, id) { st.offers[0].salary += 999999; throw new Error('fallo inyectado'); };
+  const before7 = J();
+  saves = 0;
+  assert.throws(() => G.negotiateOffer(oid2));
+  E.market.negotiateOffer = realNeg;
+  assert.strictEqual(saves, 0, 'negotiateOffer con fallo no guarda');
+  assert.strictEqual(J(), before7, 'negotiateOffer con fallo no deja estado parcial');
+
+  assert.strictEqual(once('markWinnerOverlaySeen', () => G.markWinnerOverlaySeen('t-1')), true);
+  assert.strictEqual(once('markWinnerOverlaySeen repetido', () => G.markWinnerOverlaySeen('t-1'), 0), false);
+
+  noop('reviewInvestment inválida', () => G.reviewInvestment({ cat: 'funds', amount: 0 }));
+  noop('confirmInvestment sin revisión', () => G.confirmInvestment());
+  once('reviewInvestment', () => G.reviewInvestment({ cat: 'funds', amount: 10000 }));
+  assert.strictEqual(G.state.pending.type, 'investReview');
+  r = once('confirmInvestment', () => G.confirmInvestment());
+  assert.strictEqual(G.state.pending, null, 'confirmar limpia la revisión');
+  once('reviewInvestment 2', () => G.reviewInvestment({ cat: 'funds', amount: 10000 }));
+  assert.strictEqual(once('cancelInvestment', () => G.cancelInvestment()), true);
+  assert.strictEqual(once('clearPending vacío', () => G.clearPending('event'), 0), false);
+}
 
 const nCalls = Object.values(calls).reduce((a, b) => a + b, 0);
 console.log('OK: ui-actions — ' + Object.keys(calls).length + ' funciones/' + nCalls + ' llamadas UI→motor justificadas, ' +

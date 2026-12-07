@@ -16056,11 +16056,52 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     },
 
     negotiateOffer: function (offerId) {
+      /* valida antes de mutar: el motor solo toca estado y rng si sale bien */
+      var o = findOffer(game.state, offerId);
+      if (!o) return { ok: false, reason: 'gone' };
+      if (o.negotiated) return { ok: false, reason: 'exhausted', offer: o };
+      return atomic(function (s) { return DCS.engine.market.negotiateOffer(s, offerId, DCS.runtime.get()); });
+    },
+
+    /* FIX-07b: escrituras de estado que la UI hacía a mano. */
+    markWinnerOverlaySeen: function (id) {
       var s = game.state;
-      var rng = DCS.runtime.get();
-      var out = DCS.engine.market.negotiateOffer(s, offerId, rng);
-      if (out.ok) game.persist();
-      return out;
+      if (!s || id == null) return false;
+      var seen = (s.career && s.career.winnerOverlaySeen) || [];
+      if (seen.indexOf(id) !== -1) return false;
+      atomic(function (st) {
+        if (!st.career) st.career = {};
+        if (!st.career.winnerOverlaySeen) st.career.winnerOverlaySeen = [];
+        st.career.winnerOverlaySeen.push(id);
+      });
+      return true;
+    },
+
+    /* Inversión en dos pasos: revisar (modal de resumen) y confirmar. */
+    reviewInvestment: function (review) {
+      if (!game.state || !review || !(review.amount > 0) || !review.cat) return { ok: false, reason: 'invalid' };
+      atomic(function (st) { st.pending = Object.assign({ type: 'investReview' }, review); });
+      return { ok: true };
+    },
+
+    confirmInvestment: function () {
+      var p = game.state && game.state.pending;
+      if (!p || p.type !== 'investReview') return { ok: false, reason: 'noReview' };
+      return atomic(function (st) {
+        st.pending = null;
+        return DCS.engine.finance.invest(st, p.cat, p.amount);
+      });
+    },
+
+    cancelInvestment: function () { return DCS.game.clearPending('investReview'); },
+
+    /* Limpia un pending de ese tipo (p. ej. un modal cuyo evento ya no
+       existe). Guarda una vez solo si había algo que limpiar. */
+    clearPending: function (type) {
+      var p = game.state && game.state.pending;
+      if (!p || (type && p.type !== type)) return false;
+      atomic(function (st) { st.pending = null; });
+      return true;
     },
 
     rejectOffer: function (offerId) {
@@ -17163,15 +17204,9 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     var key = best.key || best.series;
 
     if (WINNER_OVERLAY_SERIES.indexOf(key) !== -1) {
-      var state = DCS.game.state;
-      if (!state.career) state.career = {};
-      if (!state.career.winnerOverlaySeen) state.career.winnerOverlaySeen = [];
-      var seen = state.career.winnerOverlaySeen;
-      if (seen.indexOf(best.id) === -1) {
-        /* se marca visto ANTES de mostrarlo: si recarga a mitad, no
-           vuelve a saltar, igual que trophyRoomSeen. */
-        seen.push(best.id);
-        DCS.game.persist();
+      /* se marca visto ANTES de mostrarlo (vía DCS.game, un guardado): si
+         recarga a mitad, no vuelve a saltar, igual que trophyRoomSeen. */
+      if (DCS.game.markWinnerOverlaySeen(best.id)) {
 
         var tpl2 = DCS.data.TOURNAMENT_TEMPLATES && DCS.data.TOURNAMENT_TEMPLATES[key];
         var teamLogo = (DCS.data.teamLogo && DCS.data.teamLogo({ id: best.teamId, name: best.teamName })) ||
@@ -21695,7 +21730,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       var html = '';
       if (pend.type === 'event') {
         var ev = DCS.engine.season.findUnresolvedEvent(state);
-        if (!ev) { state.pending = null; return; }
+        if (!ev) { DCS.game.clearPending('event'); return; }
         var evView = (DCS.i18n && DCS.i18n.eventView(ev)) || { title: ev.title, text: ev.text, options: ev.options || [] };
         html = '<div class="modal-bg"><div class="modal">' +
           '<div class="modal-head"><div class="modal-kicker">' + t('modal.decision') + '</div><h3>' + c.esc(evView.title) + '</h3></div>' +
@@ -21735,7 +21770,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
           '</div></div></div></div>';
       } else if (pend.type === 'preseasonSpecial') {
         var ps = DCS.engine.preseasonSpecial && DCS.engine.preseasonSpecial.bagOf(state);
-        if (!ps) { state.pending = null; return; }
+        if (!ps) { DCS.game.clearPending('preseasonSpecial'); return; }
         var psv = ps.variant || 0;
         /* Revalida en el momento de pintar: si la variante exige staff/equipo
            (1 o 2) y ya no hay equipo activo, cae al texto genérico (0) en vez
@@ -22407,27 +22442,25 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
           else if (invAmount > invCash) invErr = t('ui.investErrMax', null, 'No puedes invertir más de tu saldo disponible.');
           else if (invAmount > invMax) invErr = t('ui.investErrCap', null, 'Marca la casilla de invertir el 100% para superar el tope normal.');
           if (invErr) { app.toast(invErr); return; }
-          state.pending = {
-            type: 'investReview', cat: invCat, catName: invOpt.textContent, risk: invOpt.getAttribute('data-risk'),
+          DCS.game.reviewInvestment({
+            cat: invCat, catName: invOpt.textContent, risk: invOpt.getAttribute('data-risk'),
             rangeTypical: invOpt.getAttribute('data-range-typical'), amount: invAmount, cash: invCash,
             full: invAmount >= invCash
-          };
+          });
           app.render();
           return;
         }
 
         case 'wealth-invest-confirm': {
-          var pendInv = state.pending;
-          state.pending = null;
-          if (!pendInv || pendInv.type !== 'investReview') { app.render(); return; }
-          var put = DCS.game.invest(pendInv.cat, pendInv.amount);
+          var put = DCS.game.confirmInvestment();
+          if (put.reason === 'noReview') { app.render(); return; }
           app.toast(put.ok ? DCS.t('game.investedIn', { amount: fmt.money(put.amount), name: put.name }, 'Has puesto ' + fmt.money(put.amount) + ' en ' + put.name + '.') : (put.reason || DCS.t('game.investFailed', null, 'No se pudo invertir.')));
           app.render();
           return;
         }
 
         case 'wealth-invest-cancel':
-          state.pending = null;
+          DCS.game.cancelInvestment();
           app.render();
           return;
 
