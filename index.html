@@ -8414,28 +8414,46 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       team.lastResults = [];
     });
 
+    /* Disolución. Identidad histórica (id, nombre, región, tierHistory)
+       ≠ datos de catálogo (tier/fuerza de partida, solo para estrenos).
+       Política: entra un club del catálogo que nunca ha estado en el
+       mundo; si no queda ninguno (35/35), el mismo club se refunda con
+       plantilla nueva en su tier ACTUAL, sin volver a su estado inicial. */
+    if (replacements.length && !Array.isArray(world.dissolutions)) world.dissolutions = [];
     replacements.forEach(function (team) {
       var idx = world.teams.indexOf(team);
       if (idx < 0) return;
       var catalog = D.TEAMS || [];
-      var fresh;
-      if (catalog.length) {
-        var used = {};
-        world.teams.forEach(function (t) { if (t && t.id !== team.id) used[t.id] = true; });
-        var spec = null;
-        for (var c = 0; c < catalog.length; c++) {
-          if (!used[catalog[c].id]) { spec = catalog[c]; break; }
-        }
-        if (!spec) return;
-        fresh = makeTeam(rng, world, spec.region, spec.tier, spec);
-      } else {
-        fresh = makeTeam(rng, world, team.region, team.tier);
+      var gone = {};
+      world.teams.forEach(function (t) { if (t) gone[t.id] = true; });
+      world.dissolutions.forEach(function (d) { gone[d.id] = true; });
+      var spec = null;
+      for (var c = 0; c < catalog.length; c++) {
+        if (!gone[catalog[c].id]) { spec = catalog[c]; break; }
       }
-      world.teams[idx] = fresh;
+      var fresh = null;
+      if (spec) fresh = makeTeam(rng, world, spec.region, spec.tier, spec);
+      else if (!catalog.length) fresh = makeTeam(rng, world, team.region, team.tier);
+      world.dissolutions.push({ year: state.year, id: team.id, name: team.name, region: team.region,
+        tier: team.tier, quality: team.quality, replacedBy: fresh ? fresh.id : team.id });
+      if (fresh) {
+        world.teams[idx] = fresh;
+      } else {
+        /* refundación: misma identidad e historial, plantilla y proyecto nuevos */
+        var q = U.clamp(rng.gauss(tierQualityMean(team.tier, team.region), 5), 12, 95);
+        team.roster = D.ROLE_LIST.map(function (r) { return makeNpc(rng, world, team.region, r, q); });
+        team.quality = rosterQuality(team);
+        team.synergy = Math.round(U.clamp(rng.gauss(45, 8), 20, 92));
+        team.reputation = Math.max(2, team.reputation - 8);
+        team.expectation = rng.pick(EXPECTATIONS[team.tier]);
+        team.style = rng.pick(STYLES);
+        team.form = 0;
+        fresh = team;
+      }
       /* el sustituto no hereda puntos: semilla de su tier */
       seedTeam(fresh, state.year + 1, rkRegionStrength(fresh.region));
-      if (log) log.push(fresh.name === team.name
-        ? team.name + ' reestructura su plantilla.'
+      if (log) log.push(fresh === team
+        ? team.name + ' se disuelve y se refunda con una plantilla nueva en Tier ' + team.tier + '.'
         : team.name + ' cierra su división de Dota 2. ' + fresh.name + ' ocupa su lugar.');
     });
     /* tier resultante = tier de la próxima temporada (incluye a los
