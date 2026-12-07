@@ -15900,6 +15900,65 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
 
   var U = DCS.util;
 
+  /* FIX-07: acción atómica. Si fn lanza, se restaura el estado previo
+     (y el cursor del rng ligado) y no se guarda; si no, se guarda UNA vez.
+     Tras llamar, la UI debe releer DCS.game.state (el rollback cambia
+     la identidad del objeto). */
+  function atomic(fn) {
+    var before = game.state;
+    var snap = JSON.parse(JSON.stringify(before));
+    var rng = DCS.runtime && DCS.runtime.get();
+    var cur = rng ? rng.cursor : null;
+    var bound = DCS.runtime && DCS.runtime.state === before;
+    var r;
+    try {
+      r = fn(before);
+      game.persist();
+    } catch (e) {
+      game.state = snap;
+      if (bound) {
+        DCS.runtime.bind(snap);
+        if (cur != null) DCS.runtime.rng = new DCS.rng.Rng(snap.seed, cur);
+      }
+      throw e;
+    }
+    return r;
+  }
+
+  function findOffer(s, offerId) {
+    var offer = null;
+    (s.offers || []).forEach(function (o) { if (o.id === offerId) offer = o; });
+    return offer;
+  }
+
+  /* Núcleos sin persist (los usan los métodos públicos y los atómicos). */
+  function acceptOfferCore(s, offerId) {
+    var offer = findOffer(s, offerId);
+    if (!offer) return { ok: false, dirty: false, reason: 'gone' };
+    if (DCS.engine.market.isOfferExpired && DCS.engine.market.isOfferExpired(s, offer)) {
+      s.offers = (s.offers || []).filter(function (o) { return o.id !== offerId; });
+      return { ok: false, dirty: true, reason: 'expired', offer: offer };
+    }
+    var ok = DCS.engine.market.acceptOffer(s, offer);
+    /* si el fichaje ocurre con la temporada ya cerrada, la nueva
+       etapa se abrirá al arrancar el próximo año */
+    if (ok) s.offers = [];
+    return { ok: ok, dirty: !!ok, offer: offer };
+  }
+
+  function rejectOfferCore(s, offerId) {
+    if (!DCS.engine.market.rejectOffer) return false;
+    return DCS.engine.market.rejectOffer(s, offerId);
+  }
+
+  function resolveEventCore(s, optionIndex) {
+    return DCS.engine.season.resolvePendingEvent(s, optionIndex);
+  }
+
+  function inboxGet(s, id) {
+    return (s && DCS.engine.inbox) ? DCS.engine.inbox.get(s, id) : null;
+  }
+
   var game = {
     state: null,
 
@@ -15984,23 +16043,9 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     },
 
     acceptOffer: function (offerId) {
-      var s = game.state;
-      var offer = null;
-      for (var i = 0; i < s.offers.length; i++) if (s.offers[i].id === offerId) offer = s.offers[i];
-      if (!offer) return false;
-      if (DCS.engine.market.isOfferExpired && DCS.engine.market.isOfferExpired(s, offer)) {
-        s.offers = (s.offers || []).filter(function (o) { return o.id !== offerId; });
-        game.persist();
-        return false;
-      }
-      var ok = DCS.engine.market.acceptOffer(s, offer);
-      if (ok) {
-        s.offers = [];
-        /* si el fichaje ocurre con la temporada ya cerrada, la nueva
-           etapa se abrirá al arrancar el próximo año */
-        game.persist();
-      }
-      return ok;
+      var r = acceptOfferCore(game.state, offerId);
+      if (r.dirty) game.persist();
+      return r.reason ? false : r.ok;
     },
 
     negotiateOffer: function (offerId) {
@@ -16012,9 +16057,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     },
 
     rejectOffer: function (offerId) {
-      var s = game.state;
-      if (!DCS.engine.market.rejectOffer) return false;
-      var ok = DCS.engine.market.rejectOffer(s, offerId);
+      var ok = rejectOfferCore(game.state, offerId);
       if (ok) game.persist();
       return ok;
     },
@@ -16067,10 +16110,192 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     },
 
     resolveEvent: function (optionIndex) {
-      var s = game.state;
-      var out = DCS.engine.season.resolvePendingEvent(s, optionIndex);
+      var out = resolveEventCore(game.state, optionIndex);
       game.persist();
       return out;
+    },
+
+    /* ---- FIX-07: acciones de la UI. Validan antes de mutar ({ok:false}
+       sin tocar ni guardar), mutan de forma atómica y guardan una vez. ---- */
+
+    /** read omitido = alterna leído/no leído. */
+    markMailRead: function (id, read) {
+      var m = inboxGet(game.state, id);
+      if (!m) return { ok: false, reason: 'missing' };
+      var val = read == null ? !m.read : read !== false;
+      return atomic(function (s) { DCS.engine.inbox.markRead(s, id, val); return { ok: true, read: val }; });
+    },
+
+    deleteMail: function (id) {
+      if (!inboxGet(game.state, id)) return { ok: false, reason: 'missing' };
+      return atomic(function (s) { DCS.engine.inbox.remove(s, id); return { ok: true }; });
+    },
+
+    /** Acción de un correo. Devuelve { ok, act, msg?, center?, nav?, expired?, negotiate? }. */
+    mailAction: function (mailId, actIdx) {
+      var mail = inboxGet(game.state, mailId);
+      if (!mail || mail.resolved) return { ok: false, reason: 'resolved' };
+      if (DCS.engine.inbox.isExpired(mail, null, game.state)) {
+        return atomic(function (s) {
+          DCS.engine.inbox.resolve(s, mailId, 'inbox.expired', null);
+          if (mail.meta && mail.meta.kind === 'preseasonSpecial' && DCS.engine.preseasonSpecial) {
+            DCS.engine.preseasonSpecial.expireIfNeeded(s);
+          }
+          return { ok: true, expired: true };
+        });
+      }
+      var act = (mail.actions || [])[actIdx];
+      if (!act) return { ok: false, reason: 'no-action' };
+      var meta = mail.meta || {};
+      var team = mail.fromName || '';
+      if (act.id === 'negotiate-offer') {
+        var negId = act.value != null ? act.value : meta.offerId;
+        return { ok: true, act: act.id, negotiate: game.negotiateOffer(negId), team: team };
+      }
+      if (act.id === 'contract-later' || act.id === 'view-offers' || act.id === 'view-tournaments') {
+        return { ok: true, act: act.id, nav: true };
+      }
+      var run = null;
+      if (act.id === 'accept-offer' && meta.offerId) {
+        run = function (s) {
+          if (acceptOfferCore(s, meta.offerId).ok) {
+            DCS.engine.inbox.resolve(s, mailId, 'inbox.offerAccepted', null, { team: team });
+            (s.inbox || []).forEach(function (om) {
+              if (om && om.category === 'offers' && !om.resolved && om.id !== mailId) {
+                DCS.engine.inbox.resolve(s, om.id, 'inbox.offerRejected', null, { team: om.fromName || '' });
+              }
+            });
+            return DCS.t('inbox.offerAccepted', { team: team });
+          }
+          DCS.engine.inbox.resolve(s, mailId, 'game.offerGone', null);
+          return DCS.t('game.offerGone');
+        };
+      } else if (act.id === 'reject-offer' && meta.offerId) {
+        run = function (s) {
+          var rejOff = findOffer(s, meta.offerId);
+          rejectOfferCore(s, meta.offerId);
+          DCS.engine.inbox.resolve(s, mailId, 'inbox.offerRejected', null, { team: team });
+          if (meta.kind === 'contractEnd' && rejOff && rejOff.isRenewal) {
+            DCS.engine.inbox.pushFarewell(s, { id: meta.teamId, name: team || rejOff.teamName });
+          }
+          return DCS.t('inbox.offerRejected', { team: team });
+        };
+      } else if (act.id === 'choose-event') {
+        run = function (s) {
+          var evOut = resolveEventCore(s, act.value);
+          var outcome = evOut && evOut.outcome;
+          if (evOut && evOut.outcomeKey && DCS.t) outcome = DCS.t(evOut.outcomeKey, evOut.vars || {}, outcome || '');
+          DCS.engine.inbox.resolve(s, mailId, null, outcome || '');
+          return String(outcome || DCS.t('inbox.actionDone')).slice(0, 110);
+        };
+      } else if (act.id === 'preseason-accept' || act.id === 'preseason-reject') {
+        run = function (s) {
+          var dec = act.id === 'preseason-accept' ? 'accept' : 'reject';
+          var ps = DCS.engine.preseasonSpecial && DCS.engine.preseasonSpecial.resolve(s, dec);
+          if (!ps || !ps.ok) return DCS.t('inbox.alreadyResolved');
+          var okKey = ps.outcomeKey || 'inbox.actionDone';
+          DCS.engine.inbox.resolve(s, mailId, okKey, null);
+          return DCS.t(okKey, null, DCS.t('inbox.actionDone'));
+        };
+      } else {
+        /* acción sin efecto en el estado: no hay nada que guardar */
+        return { ok: true, act: act.id, msg: DCS.t('inbox.actionDone') };
+      }
+      return { ok: true, act: act.id, msg: atomic(run), center: true };
+    },
+
+    /** Firma desde la pantalla de ofertas y cierra sus correos. */
+    acceptOfferAndMail: function (offerId) {
+      var offer = game.state && findOffer(game.state, offerId);
+      if (!offer) return { ok: false, reason: 'missing' };
+      return atomic(function (s) {
+        var ok = !!acceptOfferCore(s, offerId).ok;
+        if (ok && DCS.engine.inbox) {
+          (s.inbox || []).forEach(function (om) {
+            if (!om || om.resolved || om.category !== 'offers') return;
+            if (om.meta && om.meta.offerId === offerId) {
+              DCS.engine.inbox.resolve(s, om.id, 'inbox.offerAccepted', null, { team: offer.teamName });
+            } else {
+              DCS.engine.inbox.resolve(s, om.id, 'inbox.offerRejected', null, { team: om.fromName || '' });
+            }
+          });
+        }
+        return { ok: ok, offer: offer };
+      });
+    },
+
+    rejectOfferAndMail: function (offerId) {
+      var rej = game.state && findOffer(game.state, offerId);
+      if (!rej) return { ok: false, reason: 'missing' };
+      if (!DCS.engine.market.rejectOffer) return { ok: false, reason: 'unsupported' };
+      return atomic(function (s) {
+        var ok = !!rejectOfferCore(s, offerId);
+        if (ok && DCS.engine.inbox) {
+          (s.inbox || []).forEach(function (om) {
+            if (om && !om.resolved && om.meta && om.meta.offerId === offerId) {
+              DCS.engine.inbox.resolve(s, om.id, 'inbox.offerRejected', null, { team: rej.teamName });
+              if (om.meta.kind === 'contractEnd' && rej.isRenewal) {
+                DCS.engine.inbox.pushFarewell(s, { id: om.meta.teamId, name: om.fromName || rej.teamName });
+              }
+            }
+          });
+        }
+        return { ok: ok, offer: rej };
+      });
+    },
+
+    /** resolveEvent + cierra el correo del evento. Devuelve lo mismo que resolveEvent. */
+    resolveEventAndMail: function (optionIndex) {
+      return atomic(function (s) {
+        var out = resolveEventCore(s, optionIndex);
+        if (out && out.event && DCS.engine.inbox) {
+          var msg = out.outcome;
+          var okKey = out.event.outcomeKey || out.outcomeKey || null;
+          var okVars = out.event.vars || out.vars || {};
+          if (okKey && DCS.t) msg = DCS.t(okKey, okVars, out.outcome);
+          (s.inbox || []).forEach(function (om) {
+            if (om && !om.resolved && om.meta && om.meta.eventId === out.event.id) {
+              DCS.engine.inbox.resolve(s, om.id, okKey, msg || '');
+            }
+          });
+        }
+        return out;
+      });
+    },
+
+    /** Elección del modal de pretemporada (cierra el pendiente). */
+    resolvePreseasonChoice: function (value) {
+      return atomic(function (s) {
+        var res = DCS.engine.preseasonSpecial && DCS.engine.preseasonSpecial.resolve(s, value);
+        s.pending = null;
+        return res;
+      });
+    },
+
+    /** Trofeos ya celebrados en la sala. */
+    trophiesSeen: function (ids) {
+      if (!game.state || !DCS.engine.trophies || !ids || !ids.length) return { ok: false, reason: 'empty' };
+      return atomic(function (s) { DCS.engine.trophies.markSeen(s, ids); return { ok: true }; });
+    },
+
+    /** Cierre del overlay de campeón: visto + correo de felicitación. */
+    championSeen: function (best) {
+      if (!game.state || !best) return { ok: false, reason: 'missing' };
+      return atomic(function (s) {
+        if (DCS.engine.trophies && DCS.engine.trophies.markSeen) DCS.engine.trophies.markSeen(s, [best.id]);
+        if (DCS.engine.inbox && DCS.engine.inbox.pushChampionCongrats) {
+          DCS.engine.inbox.pushChampionCongrats(s, { tournament: best, teamName: best.teamName });
+        }
+        return { ok: true };
+      });
+    },
+
+    /** Lectura para render. Excepción documentada: ensureFaMarket es una
+        inicialización perezosa idempotente (la misma que hace la carga);
+        no se guarda aquí. */
+    faMarket: function (s) {
+      s = s || game.state;
+      return (DCS.engine.market.ensureFaMarket && DCS.engine.market.ensureFaMarket(s)) || s.faMarket || {};
     },
 
     simSeries: function () {
@@ -16952,14 +17177,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
           tourLogo: tpl2 && tpl2.logo,
           year: best.year,
           onContinue: function () {
-            var st = DCS.game.state;
-            if (DCS.engine.trophies && DCS.engine.trophies.markSeen) {
-              DCS.engine.trophies.markSeen(st, [best.id]);
-            }
-            if (DCS.engine.inbox && DCS.engine.inbox.pushChampionCongrats) {
-              DCS.engine.inbox.pushChampionCongrats(st, { tournament: best, teamName: best.teamName });
-            }
-            DCS.game.persist();
+            DCS.game.championSeen(best);
             if (DCS.ui.app && DCS.ui.app.render) DCS.ui.app.render();
           }
         });
@@ -20176,7 +20394,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   function faStatusCard(state) {
     var p = state.player;
     if (p.teamId) return '';
-    var fa = (DCS.engine.market.ensureFaMarket && DCS.engine.market.ensureFaMarket(state)) || state.faMarket || {};
+    var fa = DCS.game.faMarket(state);
     var prof = DCS.engine.market.profile(state);
     var dem = demandPair(prof.demand.level);
     var regionId = (state.career && state.career.startingRegion) || p.homeRegion || p.region;
@@ -20412,7 +20630,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       if (!mail || mail.deleted) {
         return head + c.empty(t('inbox.empty'));
       }
-      if (!mail.read) IB.markRead(state, openId, true);
+      if (!mail.read) DCS.game.markMailRead(openId, true);
       var when = new Date(mail.createdAt);
       var whenStr = isNaN(when.getTime()) ? '' :
         when.toLocaleString(DCS.i18n && DCS.i18n.getLang() === 'en' ? 'en-US' : 'es-ES');
@@ -21737,10 +21955,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       app._trophyShowInfo = showInfo;
 
       var newIds = (eng.newSinceLastVisit(state) || []).map(function (tr) { return tr.id; });
-      if (newIds.length) {
-        eng.markSeen(state, newIds);
-        if (DCS.game.persist) DCS.game.persist();
-      }
+      if (newIds.length) DCS.game.trophiesSeen(newIds);
     },
 
     disposeTrophyRoom: function () {
@@ -21937,8 +22152,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
 
         case 'inbox-open':
           app.openMail = value;
-          if (DCS.engine.inbox) DCS.engine.inbox.markRead(DCS.game.state, value, true);
-          DCS.game.persist();
+          DCS.game.markMailRead(value, true);
           app.render();
           return;
 
@@ -21947,74 +22161,35 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
           app.render();
           return;
 
-        case 'inbox-toggle-read': {
-          var mm = DCS.engine.inbox && DCS.engine.inbox.get(DCS.game.state, value);
-          if (mm) {
-            DCS.engine.inbox.markRead(DCS.game.state, value, !mm.read);
-            DCS.game.persist();
-          }
+        case 'inbox-toggle-read':
+          DCS.game.markMailRead(value);
           app.render();
           return;
-        }
 
         case 'inbox-delete':
-          if (DCS.engine.inbox) DCS.engine.inbox.remove(DCS.game.state, value);
+          DCS.game.deleteMail(value);
           if (app.openMail === value) app.openMail = null;
-          DCS.game.persist();
           app.render();
           return;
 
         case 'inbox-action': {
           var parts = String(value || '').split('|');
-          var mid = parts[0];
-          var ai = parseInt(parts[1], 10) || 0;
-          var mail = DCS.engine.inbox && DCS.engine.inbox.get(DCS.game.state, mid);
-          if (!mail || mail.resolved) {
+          var ma = DCS.game.mailAction(parts[0], parseInt(parts[1], 10) || 0);
+          if (!ma.ok) {
+            if (ma.reason === 'no-action') return;
             app.toast(DCS.t('inbox.alreadyResolved', null, 'Ya resuelto'));
             app.render();
             return;
           }
-          if (DCS.engine.inbox.isExpired(mail, null, DCS.game.state)) {
-            DCS.engine.inbox.resolve(DCS.game.state, mid, 'inbox.expired', null);
-            if (mail.meta && mail.meta.kind === 'preseasonSpecial' && DCS.engine.preseasonSpecial) {
-              DCS.engine.preseasonSpecial.expireIfNeeded(DCS.game.state);
-            }
-            DCS.game.persist();
+          if (ma.expired) {
             app.toast(DCS.t('inbox.expired'));
             app.render();
             return;
           }
-          var act = (mail.actions || [])[ai];
-          if (!act) return;
-          var st = DCS.game.state;
-          var outMsg = DCS.t('inbox.actionDone');
-          if (act.id === 'accept-offer' && mail.meta && mail.meta.offerId) {
-            var acc = DCS.game.acceptOffer(mail.meta.offerId);
-            if (acc) {
-              DCS.engine.inbox.resolve(st, mid, 'inbox.offerAccepted', null, { team: mail.fromName || '' });
-              (st.inbox || []).forEach(function (om) {
-                if (om && om.category === 'offers' && !om.resolved && om.id !== mid) {
-                  DCS.engine.inbox.resolve(st, om.id, 'inbox.offerRejected', null, { team: om.fromName || '' });
-                }
-              });
-              outMsg = DCS.t('inbox.offerAccepted', { team: mail.fromName || '' });
-            } else {
-              DCS.engine.inbox.resolve(st, mid, 'game.offerGone', null);
-              outMsg = DCS.t('game.offerGone');
-            }
-          } else if (act.id === 'reject-offer' && mail.meta && mail.meta.offerId) {
-            var rejOff = null;
-            (st.offers || []).forEach(function (o) { if (o.id === mail.meta.offerId) rejOff = o; });
-            DCS.game.rejectOffer(mail.meta.offerId);
-            DCS.engine.inbox.resolve(st, mid, 'inbox.offerRejected', null, { team: mail.fromName || '' });
-            if (mail.meta.kind === 'contractEnd' && rejOff && rejOff.isRenewal) {
-              DCS.engine.inbox.pushFarewell(st, { id: mail.meta.teamId, name: mail.fromName || rejOff.teamName });
-            }
-            outMsg = DCS.t('inbox.offerRejected', { team: mail.fromName || '' });
-          } else if (act.id === 'negotiate-offer') {
-            var negId = act.value != null ? act.value : (mail.meta && mail.meta.offerId);
-            var negOut = DCS.game.negotiateOffer(negId);
-            var negTeam = mail.fromName || '';
+          if (ma.act === 'negotiate-offer') {
+            var negOut = ma.negotiate;
+            var negTeam = ma.team;
+            var outMsg;
             if (!negOut.offer && negOut.reason === 'gone') {
               outMsg = DCS.t('game.offerGone', null, 'Esa oferta ya no está disponible.');
             } else if (!negOut.ok) {
@@ -22026,45 +22201,23 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
             app.toast(outMsg);
             app.render();
             return;
-          } else if (act.id === 'contract-later') {
+          }
+          if (ma.act === 'contract-later') {
             app.openMail = null;
             app.render();
             return;
-          } else if (act.id === 'choose-event') {
-            var evOut = DCS.game.resolveEvent(act.value);
-            var outcome = evOut && evOut.outcome;
-            if (evOut && evOut.outcomeKey && DCS.t) {
-              outcome = DCS.t(evOut.outcomeKey, evOut.vars || {}, outcome || '');
-            }
-            DCS.engine.inbox.resolve(st, mid, null, outcome || '');
-            outMsg = String(outcome || DCS.t('inbox.actionDone')).slice(0, 110);
-          } else if (act.id === 'preseason-accept' || act.id === 'preseason-reject') {
-            var dec = act.id === 'preseason-accept' ? 'accept' : 'reject';
-            var ps = DCS.engine.preseasonSpecial && DCS.engine.preseasonSpecial.resolve(st, dec);
-            if (ps && ps.ok) {
-              var okKey = ps.outcomeKey || 'inbox.actionDone';
-              DCS.engine.inbox.resolve(st, mid, okKey, null);
-              outMsg = DCS.t(okKey, null, DCS.t('inbox.actionDone'));
-            } else {
-              outMsg = DCS.t('inbox.alreadyResolved');
-            }
-          } else if (act.id === 'view-offers') {
+          }
+          if (ma.act === 'view-offers' || ma.act === 'view-tournaments') {
             app.openMail = null;
-            app.go('offers');
-            return;
-          } else if (act.id === 'view-tournaments') {
-            app.openMail = null;
-            app.go('tournaments');
+            app.go(ma.act === 'view-offers' ? 'offers' : 'tournaments');
             return;
           }
-          DCS.game.persist();
-          if (act.id === 'preseason-accept' || act.id === 'preseason-reject' || act.id === 'choose-event' ||
-              act.id === 'accept-offer' || act.id === 'reject-offer') {
-            if (DCS.ui && DCS.ui.centerMsg) DCS.ui.centerMsg(outMsg);
-            else if (DCS.centerMsg) DCS.centerMsg(outMsg);
-            else app.toast(outMsg);
+          if (ma.center) {
+            if (DCS.ui && DCS.ui.centerMsg) DCS.ui.centerMsg(ma.msg);
+            else if (DCS.centerMsg) DCS.centerMsg(ma.msg);
+            else app.toast(ma.msg);
           } else {
-            app.toast(outMsg);
+            app.toast(ma.msg);
           }
           app.render();
           return;
@@ -22183,21 +22336,10 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         }
 
         case 'accept-offer': {
-          var offer = null;
-          (state.offers || []).forEach(function (o) { if (o.id === value) offer = o; });
-          if (!offer) return;
-          if (DCS.game.acceptOffer(value)) {
-            if (DCS.engine.inbox) {
-              (DCS.game.state.inbox || []).forEach(function (om) {
-                if (!om || om.resolved || om.category !== 'offers') return;
-                if (om.meta && om.meta.offerId === value) {
-                  DCS.engine.inbox.resolve(DCS.game.state, om.id, 'inbox.offerAccepted', null, { team: offer.teamName });
-                } else {
-                  DCS.engine.inbox.resolve(DCS.game.state, om.id, 'inbox.offerRejected', null, { team: om.fromName || '' });
-                }
-              });
-              DCS.game.persist();
-            }
+          var accRes = DCS.game.acceptOfferAndMail(value);
+          if (accRes.reason === 'missing') return;
+          var offer = accRes.offer;
+          if (accRes.ok) {
             app.toast(DCS.t('game.signedWith', { team: offer.teamName }, 'Has firmado con ' + offer.teamName + '.'));
             app.go('dashboard');
           } else {
@@ -22208,21 +22350,9 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         }
 
         case 'reject-offer': {
-          var rej = null;
-          (state.offers || []).forEach(function (o) { if (o.id === value) rej = o; });
-          if (!rej) return;
-          if (DCS.game.rejectOffer(value)) {
-            if (DCS.engine.inbox) {
-              (DCS.game.state.inbox || []).forEach(function (om) {
-                if (om && !om.resolved && om.meta && om.meta.offerId === value) {
-                  DCS.engine.inbox.resolve(DCS.game.state, om.id, 'inbox.offerRejected', null, { team: rej.teamName });
-                  if (om.meta.kind === 'contractEnd' && rej.isRenewal) {
-                    DCS.engine.inbox.pushFarewell(DCS.game.state, { id: om.meta.teamId, name: om.fromName || rej.teamName });
-                  }
-                }
-              });
-              DCS.game.persist();
-            }
+          var rejRes = DCS.game.rejectOfferAndMail(value);
+          var rej = rejRes.offer;
+          if (rejRes.ok) {
             app.toast(DCS.t('game.rejectedTeam', { team: rej.teamName }, 'Has rechazado a ' + rej.teamName + '.'));
             app.render();
           }
@@ -22325,33 +22455,18 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         }
 
         case 'preseason-choice': {
-          var psState = DCS.game.state;
-          var psRes = DCS.engine.preseasonSpecial && DCS.engine.preseasonSpecial.resolve(psState, value);
-          psState.pending = null;
+          var psRes = DCS.game.resolvePreseasonChoice(value);
           if (psRes && psRes.ok) {
             var psMsg = DCS.t(psRes.outcomeKey, null, DCS.t('inbox.actionDone'));
             var psTone = psRes.result === 'favorable' ? 'good' : (psRes.result === 'unfavorable' ? 'bad' : null);
             app.toast(psMsg, { tone: psTone });
           }
-          DCS.game.persist();
           app.render();
           return;
         }
 
         case 'choose': {
-          var out = DCS.game.resolveEvent(parseInt(value, 10));
-          if (out && out.event && DCS.engine.inbox) {
-            var msgOutSync = out.outcome;
-            var okKey = out.event.outcomeKey || out.outcomeKey || null;
-            var okVars = out.event.vars || out.vars || {};
-            if (okKey && DCS.t) msgOutSync = DCS.t(okKey, okVars, out.outcome);
-            (DCS.game.state.inbox || []).forEach(function (om) {
-              if (om && !om.resolved && om.meta && om.meta.eventId === out.event.id) {
-                DCS.engine.inbox.resolve(DCS.game.state, om.id, okKey, msgOutSync || '');
-              }
-            });
-            DCS.game.persist();
-          }
+          var out = DCS.game.resolveEventAndMail(parseInt(value, 10));
           app.render();
           if (out && out.outcome) {
             var msgOut = out.outcome;
