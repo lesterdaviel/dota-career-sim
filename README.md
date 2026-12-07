@@ -98,6 +98,13 @@ Parámetros que gobiernan la progresión (comentario junto a `VALUE_BANDS`):
   (p 0,42); disolución anual con riesgo base 0,05 (con el catálogo lleno el club se
   refunda en su tier actual, ver `world.dissolutions`).
 
+**Jugadores NPC** (`DCS.engine.world.npcModel`): además de rol, edad, id y rating, cada
+rival tiene los ocho atributos y un potencial **simulados** (`simulated: true`, no son
+datos reales). Se derivan de forma determinista de id + rol + edad + rating, sin tocar
+el azar de la partida; `roleRating(attrs, rol)` (la misma evaluación que el `overall` del
+protagonista) reproduce el rating ±2. Siguen al rating cada año y las partidas antiguas
+se migran al cargar. `node tools/npc-test.js`. Talentos y scouting: DCS-09.
+
 **Plan de entrenamiento** (FIX-04, `DCS.engine.progression`): la rutina semanal del
 año (ranked, scrims, mecánica, repeticiones, héroes, rivales, colectivo, descanso) se
 elige entre temporadas y persiste. Seis planes; cada hora cuesta energía, rinde con

@@ -8022,10 +8022,15 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
 
   /* Valoración general: NUNCA es una media simple.
      Cada rol pondera los atributos de forma distinta.            */
-  function overall(player) {
-    var w = DCS.data.ROLES[player.role].weights;
+  function overall(player) { return roleRating(player.attrs, player.role); }
+
+  /* Evaluación por rol, compartida por protagonista y NPCs: los ocho
+     atributos ponderados por el rol (sirve para evaluar a cualquiera
+     en otra posición). Misma aritmética que overall() de siempre. */
+  function roleRating(attrs, role) {
+    var w = DCS.data.ROLES[role].weights;
     var total = 0;
-    ATTR_KEYS.forEach(function (k) { total += player.attrs[k] * w[k]; });
+    ATTR_KEYS.forEach(function (k) { total += attrs[k] * w[k]; });
     return Math.round(U.clamp(total, 1, 99));
   }
 
@@ -8119,6 +8124,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   DCS.engine.player = {
     createPlayer: createPlayer,
     overall: overall,
+    roleRating: roleRating,
     coreSkill: coreSkill,
     targetMmr: targetMmr,
     effectiveLevel: effectiveLevel,
@@ -8205,7 +8211,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   function makeNpc(rng, world, region, role, quality) {
     var age = U.clamp(rng.gaussInt(24, 4), 17, 35);
     var rating = U.clamp(Math.round(rng.gauss(quality, 4.5)), 15, 97);
-    return {
+    var npc = {
       id: 'n' + (world.nextId++),
       nick: genNick(rng, world.usedNicks),
       name: genRealName(rng, region),
@@ -8215,6 +8221,70 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       countryCode: pickCountryCode(rng, region),
       isPlayer: false
     };
+    return syncNpcModel(npc);
+  }
+
+  /* ------------------------------------------------------------
+     Modelo de jugador NPC (sustituye «solo rating y edad»).
+     Los ocho atributos son SIMULADOS (m.simulated = true): no son
+     datos reales del jugador. Se derivan de forma determinista de
+     id + rol + edad + rating con un Rng propio sembrado por el id,
+     sin tocar el azar de la partida, así que el balance no cambia.
+     - rating sigue siendo el valor que usa el motor; los atributos
+       se reescalan para que roleRating(attrs, rol) ≈ rating.
+     - perfil estable: el mismo id da siempre la misma forma; la
+       edad la desplaza (manos antes del pico, cabeza después).
+     - potential: techo estimado, fijo desde que se crea (identidad),
+       nunca por debajo del rating.
+     Se resincroniza cuando cambia el rating (progresión anual) y al
+     cargar partidas antiguas (migración). DCS-09: talentos/scouting.
+     ------------------------------------------------------------ */
+  var NPC_MODEL = 1;
+  var NPC_MECH = { mech: 1, pool: 0.6, cons: 0.3 };
+  var NPC_MIND = { sense: 1, ment: 1, team: 1, adapt: 1, lead: 1 };
+
+  function npcModel(m) {
+    var role = D.ROLES[m.role] || D.ROLES.mid;
+    var w = role.weights, keys = DCS.data.ATTR_KEYS;
+    var r = new DCS.rng.Rng('npc|' + m.id, 0);
+    var raw = {};
+    keys.forEach(function (k) {
+      var off = r.gauss(0, 6) + ((role.growthBias[k] || 1) - 1) * 25;
+      off -= Math.max(0, m.age - 27) * 1.4 * (NPC_MECH[k] || 0);
+      off += Math.max(0, m.age - 23) * 0.5 * (NPC_MIND[k] || 0);
+      raw[k] = m.rating + off;
+    });
+    /* reescala hacia el rating; tres pasadas absorben los topes 3-99 */
+    for (var pass = 0; pass < 3; pass++) {
+      var cur = 0;
+      keys.forEach(function (k) { cur += U.clamp(raw[k], 3, 99) * w[k]; });
+      var shift = m.rating - cur;
+      keys.forEach(function (k) { raw[k] += shift; });
+    }
+    var attrs = {};
+    keys.forEach(function (k) { attrs[k] = Math.round(U.clamp(raw[k], 3, 99)); });
+    var head = r.float();
+    var potential = m.age >= 27 ? m.rating
+      : Math.round(U.clamp(m.rating + (27 - m.age) * (0.8 + head * 1.6), m.rating, 99));
+    return { attrs: attrs, potential: potential };
+  }
+
+  function syncNpcModel(m) {
+    if (!m || m.isPlayer || typeof m.rating !== 'number') return m;
+    var mod = npcModel(m);
+    m.attrs = mod.attrs;
+    if (typeof m.potential !== 'number') m.potential = mod.potential;
+    if (m.potential < m.rating) m.potential = m.rating;
+    m.simulated = true;
+    m.model = NPC_MODEL;
+    return m;
+  }
+
+  /* Migración: plantillas guardadas sin modelo (o de versión anterior). */
+  function ensureNpcModels(state) {
+    ((state && state.world && state.world.teams) || []).forEach(function (t) {
+      (t && t.roster || []).forEach(function (m) { if (m && !m.isPlayer && m.model !== NPC_MODEL) syncNpcModel(m); });
+    });
   }
 
   function makeTeam(rng, world, region, tier, spec) {
@@ -8435,6 +8505,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         else if (m.age <= 31) delta = rng.gauss(-1.4, 2.0);
         else delta = rng.gauss(-3.2, 2.2);
         m.rating = Math.round(U.clamp(m.rating + delta, 12, 97));
+        syncNpcModel(m);   /* progresión: atributos simulados siguen al rating y la edad */
         if (m.age > 32 && rng.chance(0.28 + (m.age - 32) * 0.12)) m.retiring = true;
       });
 
@@ -8801,6 +8872,9 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     teamStrength: teamStrength,
     lineupStrength: lineupStrength,
     newcomerPenaltyOf: newcomerPenaltyOf,
+    npcModel: npcModel,
+    syncNpcModel: syncNpcModel,
+    ensureNpcModels: ensureNpcModels,
     rosterQuality: rosterQuality,
     joinTeam: joinTeam,
     leaveTeam: leaveTeam,
@@ -15544,6 +15618,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     }
     if (DCS.engine.world && DCS.engine.world.ensureRosterCountries) {
       DCS.engine.world.ensureRosterCountries(state);
+      /* modelo NPC de ocho atributos simulados: determinista, aditivo */
+      if (DCS.engine.world.ensureNpcModels) DCS.engine.world.ensureNpcModels(state);
     }
     migrateContractTerms(state);
     if (!state.eventLog) state.eventLog = [];
