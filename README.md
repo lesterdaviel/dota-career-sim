@@ -98,6 +98,17 @@ Parámetros que gobiernan la progresión (comentario junto a `VALUE_BANDS`):
   (p 0,42); disolución anual con riesgo base 0,05 (con el catálogo lleno el club se
   refunda en su tier actual, ver `world.dissolutions`).
 
+**Plan de entrenamiento** (FIX-04, `DCS.engine.progression`): la rutina semanal del
+año (ranked, scrims, mecánica, repeticiones, héroes, rivales, colectivo, descanso) se
+elige entre temporadas y persiste. Seis planes; cada hora cuesta energía, rinde con
+rendimientos decrecientes y lo que excede la capacidad se acumula como fatiga entre
+años. Los efectos salen por las palancas existentes (desarrollo vía `trainingMod`,
+foco por atributo —más en los flojos—, forma, moral y sinergia —más si al equipo le
+falta—; preparar rivales rinde más con más torneos) y se guardan medidos en
+`history[].training`. «Equilibrado» es neutro, así que el balance por defecto no
+cambia. `trainingMod` ya no se pone a 0 en pretemporada: se consume en el desarrollo
+del año. `node tools/training-test.js`.
+
 **Medición actual** (7 dic 2026, `node tools/progression-test.js`, determinista). Las
 cifras antiguas de este apartado (T1 16,7 %, 33 % sin equipo, TI en 4 carreras) eran
 de un motor anterior y ya no se reproducen.

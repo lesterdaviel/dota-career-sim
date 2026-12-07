@@ -658,6 +658,55 @@ DCS.i18n.register("en", {"tourView":{"kicker":{"next":"Next series","live":"Seri
   });
 })(window.DCS = window.DCS || {});
 </script>
+<script>
+/* FIX-04 · plan de entrenamiento (ES/EN), fusionado como V2. */
+(function (DCS) {
+  'use strict';
+  var TR = {
+    es: {
+      title: 'Plan de entrenamiento', subtitle: 'Tu semana tipo durante todo el año.',
+      pick: 'Elige antes de empezar el año. Cada hora cuesta energía y rinde menos cuanto más repites lo mismo; el plan sigue vigente hasta que lo cambies.',
+      choose: 'Elegir', active: 'activo', locked: 'El plan solo se cambia entre temporadas, antes de empezar el año.',
+      changeNext: 'Podrás cambiarlo al terminar el año, antes de empezar el siguiente.',
+      dev: 'Desarrollo', form: 'Forma', morale: 'Moral', synergy: 'Sinergia', fatigue: 'Fatiga',
+      load: 'Carga semanal {{load}} · capacidad {{cap}} (lo que la excede se acumula como fatiga)',
+      act: { ranked: 'Ranked', scrims: 'Scrims', mechanics: 'Mecánica', review: 'Repeticiones', heroes: 'Héroes',
+        rivalPrep: 'Rivales', teamwork: 'Colectivo', rest: 'Descanso' },
+      plans: {
+        balanced: { name: 'Equilibrado', goal: 'Un poco de todo. Referencia: ni gana ni pierde nada.' },
+        hands: { name: 'Manos', goal: 'Mecánica, ranked y héroes. Creces individualmente; la química del equipo se resiente.' },
+        collective: { name: 'Bloque', goal: 'Scrims y trabajo colectivo. Sube la sinergia (más si al equipo le falta) a costa del juego individual.' },
+        competition: { name: 'Preparar torneos', goal: 'Repeticiones y análisis de rivales. Más forma cuanto más cargado está el calendario.' },
+        grind: { name: 'Grind total', goal: 'Todas las horas posibles. Rinde más el primer año, pero la fatiga se acumula y pasa factura.' },
+        recovery: { name: 'Recuperación', goal: 'Mucho descanso. Limpia la fatiga y sube la moral; se progresa menos.' }
+      }
+    },
+    en: {
+      title: 'Training plan', subtitle: 'Your typical week for the whole year.',
+      pick: 'Choose before the year starts. Every hour costs energy and repeating the same thing pays off less and less; the plan stays until you change it.',
+      choose: 'Choose', active: 'active', locked: 'The plan can only be changed between seasons, before the year starts.',
+      changeNext: 'You can change it when the year ends, before the next one starts.',
+      dev: 'Development', form: 'Form', morale: 'Morale', synergy: 'Synergy', fatigue: 'Fatigue',
+      load: 'Weekly load {{load}} · capacity {{cap}} (any excess builds up as fatigue)',
+      act: { ranked: 'Ranked', scrims: 'Scrims', mechanics: 'Mechanics', review: 'Replays', heroes: 'Heroes',
+        rivalPrep: 'Opponents', teamwork: 'Teamwork', rest: 'Rest' },
+      plans: {
+        balanced: { name: 'Balanced', goal: 'A bit of everything. The baseline: gains and loses nothing.' },
+        hands: { name: 'Hands', goal: 'Mechanics, ranked and heroes. You grow individually; team chemistry suffers.' },
+        collective: { name: 'Unit', goal: 'Scrims and teamwork. Synergy rises (more if the team lacks it) at the cost of individual play.' },
+        competition: { name: 'Tournament prep', goal: 'Replays and opponent analysis. More form the busier the calendar.' },
+        grind: { name: 'Full grind', goal: 'Every possible hour. Pays off more in year one, but fatigue builds up and takes its toll.' },
+        recovery: { name: 'Recovery', goal: 'Plenty of rest. Clears fatigue and lifts morale; slower progress.' }
+      }
+    }
+  };
+  if (!DCS.i18n || !DCS.i18n.catalogs) return;
+  Object.keys(TR).forEach(function (code) {
+    var cat = DCS.i18n.catalogs[code];
+    if (cat) cat.training = TR[code];
+  });
+})(window.DCS = window.DCS || {});
+</script>
 <!-- DCS_I18N_END -->
 <head>
 <meta charset="utf-8">
@@ -7949,6 +7998,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         leader: 'lead'
       })[opts.archetype] || 'balanced',
       trainingMod: 0,
+      trainingPlan: 'balanced',   /* FIX-04: plan de entrenamiento elegido */
+      fatigue: 0,
 
       /* --- situación --- */
       status: 'amateur',      /* amateur | signed | free | retired */
@@ -9390,7 +9441,11 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     var teamMod = ctx.teammateLevel ? U.clamp(0.86 + (ctx.teammateLevel - 52) / 110, 0.75, 1.25) : 0.86;
     var moraleMod = U.clamp(0.84 + p.morale / 330, 0.74, 1.18);
     var volumeMod = U.clamp(0.80 + (ctx.mapsPlayed || 0) / 200, 0.80, 1.20);
-    var trainMod = 1 + (p.trainingMod || 0);
+    /* trainingMod = sucesos (eventos, pretemporada especial) acumulados
+       desde el último desarrollo; training = plan del año (FIX-04). */
+    var training = (state.season && state.season.training) || null;
+    var trainMod = Math.max(0.4, 1 + (p.trainingMod || 0) + (training ? training.mod : 0));
+    var focus = (training && training.focus) || {};
 
     /* Sucesos de temporada: un salto o un frenazo brusco */
     var youth = U.clamp((24 - p.age) / 8, 0, 1);
@@ -9423,7 +9478,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         Math.max(0.0001, mw + dw);
 
       var rate = 0.34 * ageF * p.growth * role.growthBias[k] * arch.growth[k] *
-        perfMod * teamMod * moraleMod * volumeMod * trainMod * rng.range(0.55, 1.5);
+        perfMod * teamMod * moraleMod * volumeMod * trainMod * (focus[k] || 1) * rng.range(0.55, 1.5);
 
       var d = gap * rate * eventMul;
 
@@ -9493,7 +9548,139 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   }
 
   DCS.engine = DCS.engine || {};
-  DCS.engine.progression = { develop: develop, declinePressure: declinePressure };
+  /* ============================================================
+     FIX-04 · PLAN DE ENTRENAMIENTO (único sistema de entrenamiento)
+     ------------------------------------------------------------
+     El plan es la rutina semanal que el jugador mantiene todo el año:
+     horas por actividad. Se elige en pretemporada, persiste entre
+     temporadas y sus efectos salen por las palancas que ya existían:
+     trainingMod (desarrollo), foco por atributo, forma, moral y
+     sinergia del equipo, más la fatiga, que se arrastra de un año a
+     otro. Rendimientos decrecientes (1 - e^(-h/8)) y fatiga impiden
+     una rutina óptima. Todo se mide contra el plan «equilibrado», que
+     es neutro por construcción (no cambia el balance por defecto).
+     Sin rng: dos planes con la misma semilla comparten el azar.
+     ============================================================ */
+  var ACTIVITIES = {
+    ranked:    { cost: 1.0, attrs: { mech: 0.5, pool: 0.3, cons: 0.2 }, form: 0.4 },
+    scrims:    { cost: 1.1, attrs: { team: 0.4, sense: 0.3, adapt: 0.3 }, form: 0.3, synergy: 0.6 },
+    mechanics: { cost: 1.2, attrs: { mech: 1 } },
+    review:    { cost: 0.6, attrs: { sense: 0.6, ment: 0.2, adapt: 0.2 } },
+    heroes:    { cost: 0.9, attrs: { pool: 1 } },
+    rivalPrep: { cost: 0.7, attrs: { adapt: 0.6, sense: 0.4 }, form: 0.5, calendar: true },
+    teamwork:  { cost: 0.9, attrs: { team: 0.6, lead: 0.4 }, synergy: 1 },
+    rest:      { cost: 0, rest: true }
+  };
+  var ACTIVITY_KEYS = Object.keys(ACTIVITIES);
+  var TRAINING_PLANS = {
+    balanced:    { ranked: 8, scrims: 8, mechanics: 4, review: 4, heroes: 4, rivalPrep: 3, teamwork: 5, rest: 8 },
+    hands:       { ranked: 10, scrims: 4, mechanics: 12, review: 2, heroes: 6, rivalPrep: 1, teamwork: 3, rest: 6 },
+    collective:  { ranked: 4, scrims: 12, mechanics: 2, review: 5, heroes: 3, rivalPrep: 4, teamwork: 10, rest: 6 },
+    competition: { ranked: 6, scrims: 9, mechanics: 2, review: 7, heroes: 3, rivalPrep: 9, teamwork: 4, rest: 6 },
+    grind:       { ranked: 14, scrims: 12, mechanics: 10, review: 4, heroes: 6, rivalPrep: 4, teamwork: 6, rest: 2 },
+    recovery:    { ranked: 5, scrims: 5, mechanics: 2, review: 4, heroes: 3, rivalPrep: 2, teamwork: 3, rest: 16 }
+  };
+  var DEFAULT_PLAN = 'balanced';
+
+  /* null si la rutina es válida; si no, el motivo. */
+  function validateRoutine(r) {
+    if (!r || typeof r !== 'object') return 'empty';
+    var total = 0;
+    for (var k in r) {
+      if (!ACTIVITIES[k]) return 'unknown:' + k;
+      var h = r[k];
+      if (typeof h !== 'number' || h !== Math.floor(h) || h < 0 || h > 20) return 'hours:' + k;
+      total += h;
+    }
+    if (total < 20 || total > 70) return 'total';
+    if ((r.rest || 0) < 2) return 'rest';
+    return null;
+  }
+
+  function dim(h) { return 1 - Math.exp(-(h || 0) / 8); }
+
+  /* Ganancias brutas de una rutina en el contexto de la temporada. */
+  function gains(r, ctx) {
+    var g = { attrs: {}, total: 0, form: 0, synergy: 0, rest: 0, load: 0 };
+    ATTR_KEYS.forEach(function (k) { g.attrs[k] = 0; });
+    ACTIVITY_KEYS.forEach(function (a) {
+      var act = ACTIVITIES[a], h = r[a] || 0, v = dim(h);
+      g.load += h * act.cost;
+      if (act.rest) { g.rest = v; return; }
+      /* calendario: preparar rivales rinde más con más torneos */
+      if (act.calendar) v *= U.clamp(0.5 + ctx.events / 6, 0.5, 1.5);
+      Object.keys(act.attrs).forEach(function (k) { g.attrs[k] += v * act.attrs[k]; g.total += v * act.attrs[k]; });
+      if (act.form) g.form += v * act.form;
+      if (act.synergy) g.synergy += v * act.synergy;
+    });
+    g.capacity = 30 + 1.5 * (r.rest || 0);
+    return g;
+  }
+
+  /* Efectos del plan para esta temporada (puro; no toca el estado). */
+  function planEffects(state, planId, team) {
+    var p = state.player;
+    var id = TRAINING_PLANS[planId] ? planId : DEFAULT_PLAN;
+    var ctx = { events: (state.season && state.season.plan ? state.season.plan.length : 0) };
+    var g = gains(TRAINING_PLANS[id], ctx), b = gains(TRAINING_PLANS[DEFAULT_PLAN], ctx);
+    var strain = Math.max(0, (g.load - g.capacity) * 2.5);
+    var fatigue = Math.round(U.clamp((p.fatigue || 0) * 0.5 + strain, 0, 100));
+    var avg = U.avg(ATTR_KEYS, function (k) { return p.attrs[k]; });
+    var focus = {};
+    ATTR_KEYS.forEach(function (k) {
+      /* debilidades: entrenar lo flojo rinde más que pulir lo fuerte */
+      var weak = 1 + U.clamp((avg - p.attrs[k]) / 40, 0, 0.5);
+      var base = Math.max(0.3, b.attrs[k]);
+      focus[k] = Math.round(U.clamp(1 + 0.5 * weak * (g.attrs[k] - b.attrs[k]) / base, 0.6, 1.6) * 100) / 100;
+    });
+    /* necesidades del equipo: la química cunde más donde falta */
+    var need = team && team.synergy < 50 ? 1.3 : 1;
+    return {
+      plan: id,
+      fatigue: fatigue,
+      mod: Math.round((0.4 * (g.total / b.total - 1) - fatigue / 600) * 1000) / 1000 || 0,
+      focus: focus,
+      form: Math.round((g.form - b.form) * 14 - fatigue * 0.15) || 0,
+      morale: Math.round((g.rest - b.rest) * 12 - fatigue * 0.08) || 0,
+      synergy: team ? (Math.round((g.synergy - b.synergy) * 9 * need) || 0) : 0,
+      load: Math.round(g.load * 10) / 10,
+      capacity: Math.round(g.capacity * 10) / 10
+    };
+  }
+
+  /* Pretemporada: fija los efectos del año. Idempotente por temporada. */
+  function applyTrainingPlan(state, team) {
+    var p = state.player, s = state.season;
+    if (!s || s.training) return s && s.training;
+    var fx = planEffects(state, p.trainingPlan, team);
+    p.fatigue = fx.fatigue;
+    p.form = U.clamp(p.form + fx.form, 5, 98);
+    p.morale = U.clamp(p.morale + fx.morale, 3, 100);
+    if (team && fx.synergy) team.synergy = U.clamp(team.synergy + fx.synergy, 10, 96);
+    s.training = fx;
+    return fx;
+  }
+
+  /* Ventana para elegir: entre años («Empezar AAAA», fase done) o en una
+     pretemporada aún sin aplicar (el primer año de la carrera). */
+  function planWindow(state) {
+    var s = state && state.season;
+    return !s || s.phase === 'done' || (s.phase === 'preseason' && !s.training);
+  }
+
+  function setTrainingPlan(state, planId) {
+    if (!TRAINING_PLANS[planId] || !state || !state.player) return false;
+    if (!planWindow(state)) return false;
+    state.player.trainingPlan = planId;
+    return true;
+  }
+
+  DCS.engine.progression = {
+    develop: develop, declinePressure: declinePressure,
+    ACTIVITIES: ACTIVITIES, TRAINING_PLANS: TRAINING_PLANS, DEFAULT_PLAN: DEFAULT_PLAN,
+    validateRoutine: validateRoutine, planEffects: planEffects,
+    applyTrainingPlan: applyTrainingPlan, setTrainingPlan: setTrainingPlan, planWindow: planWindow
+  };
 })(window.DCS = window.DCS || {});
 
 </script>
@@ -13675,7 +13862,9 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   function phasePreseason(state, rng) {
     var p = state.player;
     var team = W().getTeam(state, p.teamId);
-    p.trainingMod = 0;
+    /* FIX-04: ya no se reinicia trainingMod aquí (borraba lo que los
+       sucesos de fin de año habían dejado para este desarrollo); se
+       consume y se limpia justo después de develop(). */
 
     var ev = DCS.engine.events.draw(state, rng, 'pre', state.season, team ? 0.55 : 0.35);
     var report = {
@@ -13709,6 +13898,9 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
           : { key: 'report.faContinue', text: 'Sigues sin equipo. Pubs, tryouts y llamadas que no siempre se devuelven.' }));
       state.season.plan = [];
     }
+    /* plan de entrenamiento del año, tras conocer el calendario */
+    var training = DCS.engine.progression.applyTrainingPlan(state, team);
+    if (training) report.training = training;
 
     if (ev) { state.season.events.push(ev); report.event = ev; }
     if (DCS.engine.careerDecisions) DCS.engine.careerDecisions.draw(state, 'pre');
@@ -14178,6 +14370,9 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       mapsPlayed: acc.maps,
       played: !!team && acc.maps > 0
     });
+    /* los sucesos ya se han cobrado en este desarrollo: lo que llegue
+       después (eventos de fin de año, mercado) cuenta para el próximo */
+    p.trainingMod = 0;
 
     if (team) {
       p.proYears++;
@@ -14251,6 +14446,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         };
       }),
       acc: s.acc,
+      training: s.training || null,   /* FIX-04: plan y efectos medidos del año */
       seriesPlayed: s.seriesPlayed,
       seriesWon: s.seriesWon,
       seriesLost: s.seriesLost,
@@ -15298,6 +15494,9 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     if (!state.counters) state.counters = { event: 1, offer: 1, inbox: 1 };
     if (typeof state.counters.inbox !== 'number') state.counters.inbox = 1;
     if (state.career && !state.career.heroStats) state.career.heroStats = {};
+    /* FIX-04: plan de entrenamiento y fatiga, aditivo */
+    if (state.player && !(DCS.engine.progression.TRAINING_PLANS || {})[state.player.trainingPlan]) state.player.trainingPlan = 'balanced';
+    if (state.player && typeof state.player.fatigue !== 'number') state.player.fatigue = 0;
     if (state.career && !Array.isArray(state.career.preferredHeroIds)) {
       state.career.preferredHeroIds = state.career.preferredHeroIds || null;
     }
@@ -15578,6 +15777,14 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         if (phase === 'yearEnd') break;
       }
       return out;
+    },
+
+    /* FIX-04: plan de entrenamiento (solo en pretemporada, antes de arrancar) */
+    setTrainingPlan: function (planId) {
+      var s = game.state;
+      if (!s || !DCS.engine.progression.setTrainingPlan(s, planId)) return false;
+      game.persist();
+      return true;
     },
 
     acceptOffer: function (offerId) {
@@ -17981,7 +18188,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
 
     return identity + S.bxFixture(state) + ledger +
       '<div class="bx-secondary">' +
-        '<div>' + S.reportCard(state, { collapsible: true }) + contract +
+        '<div>' + S.trainingCard(state) + S.reportCard(state, { collapsible: true }) + contract +
           (team && team.roster && team.roster.length
             ? c.card({
                 collapsible: 'plantilla',
@@ -17996,6 +18203,64 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         '</div>' +
         '<div>' + progressCard + '</div>' +
       '</div>';
+  };
+
+  /* FIX-04: plan de entrenamiento. En pretemporada se elige (con la
+     previsión de cada plan); después muestra el plan y lo medido. */
+  function signed(v) { return (v > 0 ? '+' : '') + v; }
+  function trainingFx(fx, hasTeam) {
+    var up = [], down = [];
+    Object.keys(fx.focus).forEach(function (k) {
+      if (fx.focus[k] >= 1.05) up.push(k); else if (fx.focus[k] <= 0.95) down.push(k);
+    });
+    up.sort(function (a, b) { return fx.focus[b] - fx.focus[a]; });
+    down.sort(function (a, b) { return fx.focus[a] - fx.focus[b]; });
+    var attr = function (k) { return t('attrs.' + k, null, k); };
+    var parts = [
+      t('training.dev') + ' ' + signed(Math.round(fx.mod * 100)) + ' %',
+      t('training.form') + ' ' + signed(fx.form),
+      t('training.morale') + ' ' + signed(fx.morale)
+    ];
+    if (hasTeam) parts.push(t('training.synergy') + ' ' + signed(fx.synergy));
+    parts.push(t('training.fatigue') + ' ' + fx.fatigue);
+    return '<div class="muted small">' + c.esc(parts.join(' · ')) + '</div>' +
+      (up.length ? '<div class="small">▲ ' + c.esc(up.slice(0, 3).map(attr).join(', ')) + '</div>' : '') +
+      (down.length ? '<div class="small muted">▼ ' + c.esc(down.slice(0, 3).map(attr).join(', ')) + '</div>' : '') +
+      '<div class="muted small">' + c.esc(t('training.load', { load: fx.load, cap: fx.capacity })) + '</div>';
+  }
+  S.trainingCard = function (state) {
+    var P = DCS.engine.progression, p = state.player, s = state.season, team = DCS.game.team();
+    if (!P || !P.TRAINING_PLANS || !s || state.finished) return '';
+    var cur = P.TRAINING_PLANS[p.trainingPlan] ? p.trainingPlan : P.DEFAULT_PLAN;
+    var hours = function (id) {
+      var r = P.TRAINING_PLANS[id];
+      return Object.keys(r).filter(function (a) { return r[a]; }).map(function (a) {
+        return t('training.act.' + a) + ' ' + r[a];
+      }).join(' · ') + ' h';
+    };
+    var body;
+    if (DCS.engine.progression.planWindow(state)) {
+      body = '<p class="muted small">' + c.esc(t('training.pick')) + '</p>' +
+        Object.keys(P.TRAINING_PLANS).map(function (id) {
+          var fx = P.planEffects(state, id, team), on = id === cur;
+          return '<div class="kv-block" style="padding:8px 0;border-top:1px solid var(--line,rgba(255,255,255,.08))">' +
+            '<div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap">' +
+              '<strong>' + c.esc(t('training.plans.' + id + '.name')) + (on ? ' · ' + c.esc(t('training.active')) : '') + '</strong>' +
+              (on ? '' : c.btn(t('training.choose'), 'training-plan', { value: id, size: 'sm' })) +
+            '</div>' +
+            '<div class="small">' + c.esc(t('training.plans.' + id + '.goal')) + '</div>' +
+            '<div class="muted small">' + c.esc(hours(id)) + '</div>' +
+            trainingFx(fx, !!team) +
+          '</div>';
+        }).join('');
+    } else {
+      var fx = s.training;
+      body = '<div><strong>' + c.esc(t('training.plans.' + (fx ? fx.plan : cur) + '.name')) + '</strong></div>' +
+        '<div class="muted small">' + c.esc(hours(fx ? fx.plan : cur)) + '</div>' +
+        (fx ? trainingFx(fx, !!team) : '') +
+        '<p class="muted small">' + c.esc(t('training.changeNext')) + '</p>';
+    }
+    return c.card({ collapsible: 'entrenamiento', title: t('training.title'), subtitle: t('training.subtitle'), body: body });
   };
 
   function estado(v) {
@@ -21446,6 +21711,11 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
 
         case 'nav':
           app.go(value); return;
+
+        case 'training-plan':
+          if (DCS.game.setTrainingPlan(value)) app.render();
+          else app.toast(DCS.t('training.locked'));
+          return;
 
         case 'select-tour': {
           var tourName = value || '';
