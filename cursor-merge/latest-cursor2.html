@@ -8307,22 +8307,29 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
 
   /* Fuerza competitiva real: calidad del roster + química.
      El jugador aporta según el peso de impacto de su rol.        */
+  /* Núcleo puro (CORE-02): niveles de la alineación en orden + contexto
+     del equipo {synergy, resources, quality}. Sin state ni rng. */
+  function lineupStrength(levels, ctx) {
+    var sum = 0, n = levels.length;
+    for (var i = 0; i < n; i++) sum += levels[i];
+    var avg = n ? sum / n : ctx.quality;
+    return U.clamp(avg + (ctx.synergy - 55) * 0.10 + (ctx.resources - 50) * 0.03, 5, 99);
+  }
+
+  /* Adaptador: resuelve el nivel del jugador y delega en lineupStrength. */
   function teamStrength(state, team, includePlayer) {
-    var sum = 0, n = 0;
+    var levels = [];
     for (var i = 0; i < team.roster.length; i++) {
       var m = team.roster[i];
       if (m.isPlayer) {
         if (includePlayer === false) continue;
         var role = D.ROLES[state.player.role];
-        sum += DCS.engine.player.effectiveLevel(state.player, team) * (1 + (role.impact - 0.22));
-        n++;
+        levels.push(DCS.engine.player.effectiveLevel(state.player, team) * (1 + (role.impact - 0.22)));
       } else {
-        sum += m.rating;
-        n++;
+        levels.push(m.rating);
       }
     }
-    var avg = n ? sum / n : team.quality;
-    return U.clamp(avg + (team.synergy - 55) * 0.10 + (team.resources - 50) * 0.03, 5, 99);
+    return lineupStrength(levels, team);
   }
 
   function rosterQuality(team) {
@@ -8789,6 +8796,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     getTeam: getTeam,
     hasActiveTeam: hasActiveTeam,
     teamStrength: teamStrength,
+    lineupStrength: lineupStrength,
     rosterQuality: rosterQuality,
     joinTeam: joinTeam,
     leaveTeam: leaveTeam,

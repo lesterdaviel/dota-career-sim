@@ -112,4 +112,65 @@ try {
   assert.ok(draws > 0, 'bo2 sin empates en 100 semillas');
 } finally { DCS.game.state = savedGame; }
 
+/* ---------- CORE-02 inc. 2: lineupStrength (núcleo puro) + teamStrength (adaptador) ---------- */
+const W = DCS.engine.world;
+assert.strictEqual(typeof W.lineupStrength, 'function', 'FALLO: falta world.lineupStrength');
+/* referencia: cuerpo previo de teamStrength, escrito aparte */
+function refStrength(state, team, includePlayer) {
+  let sum = 0, n = 0;
+  for (const m of team.roster) {
+    if (m.isPlayer) {
+      if (includePlayer === false) continue;
+      const role = DCS.data.ROLES[state.player.role];
+      sum += DCS.engine.player.effectiveLevel(state.player, team) * (1 + (role.impact - 0.22));
+      n++;
+    } else { sum += m.rating; n++; }
+  }
+  const avg = n ? sum / n : team.quality;
+  const v = avg + (team.synergy - 55) * 0.10 + (team.resources - 50) * 0.03;
+  return v < 5 ? 5 : (v > 99 ? 99 : v);
+}
+const roles = ['carry', 'mid', 'offlane', 'pos4', 'pos5'].filter(r => DCS.data.ROLES[r]);
+let worldTeams = [];
+['W1', 'W2', 'W3', 'W4'].forEach((sd, i) => {
+  const st = S.newState({ seed: 'LS-' + sd, name: 'T', nick: 't', nationality: 'España', region: 'weu', role: roles[i % roles.length], archetype: 'smart' });
+  st.world.teams.forEach(t => {
+    [undefined, true, false].forEach(ip => assert.strictEqual(W.teamStrength(st, t, ip), refStrength(st, t, ip), 'FALLO A2: teamStrength difiere (' + t.id + ')'));
+    /* A5: con jugador inyectado en el roster */
+    const tp = JSON.parse(JSON.stringify(t));
+    tp.roster.push({ id: 'you', isPlayer: true, role: st.player.role, rating: st.player.overall });
+    const role = DCS.data.ROLES[st.player.role];
+    const levels = tp.roster.map(m => m.isPlayer ? DCS.engine.player.effectiveLevel(st.player, tp) * (1 + (role.impact - 0.22)) : m.rating);
+    const ctx = { synergy: tp.synergy, resources: tp.resources, quality: tp.quality };
+    [undefined, true].forEach(ip => {
+      assert.strictEqual(W.teamStrength(st, tp, ip), refStrength(st, tp, ip), 'FALLO A2: con jugador');
+      assert.strictEqual(W.teamStrength(st, tp, ip), W.lineupStrength(levels, ctx), 'FALLO A5: adaptador con jugador');
+    });
+    const noPlayer = { world: st.world }; /* sin state.player: false no debe leerlo */
+    assert.strictEqual(W.teamStrength(noPlayer, tp, false), W.lineupStrength(t.roster.map(m => m.rating), ctx), 'FALLO A5: includePlayer false');
+    /* roster vacío → quality */
+    const te = Object.assign({}, t, { roster: [] });
+    [undefined, true, false].forEach(ip => assert.strictEqual(W.teamStrength(st, te, ip), refStrength(st, te, ip), 'FALLO A2: roster vacío'));
+  });
+  worldTeams = worldTeams.concat(st.world.teams.filter(t => t.roster.length && !t.roster.some(m => m.isPlayer)));
+});
+assert.ok(worldTeams.length >= 2, 'mundo sin equipos');
+/* negativos: vacío → quality con clamp; extremos → [5,99] */
+assert.strictEqual(W.lineupStrength([], { quality: 70, synergy: 55, resources: 50 }), 70);
+assert.strictEqual(W.lineupStrength([], { quality: 200, synergy: 55, resources: 50 }), 99);
+assert.strictEqual(W.lineupStrength([60, 60], { quality: 0, synergy: 1e6, resources: 1e6 }), 99);
+assert.strictEqual(W.lineupStrength([60, 60], { quality: 0, synergy: -1e6, resources: -1e6 }), 5);
+/* A1/A4: núcleo puro bajo la trampa de state; dos equipos sin protagonista → serie neutral */
+DCS.game.state = trap;
+try {
+  for (let i = 0; i + 1 < Math.min(worldTeams.length, 20); i += 2) {
+    const [a, b] = [worldTeams[i], worldTeams[i + 1]];
+    const lv = t => W.lineupStrength(t.roster.map(m => m.rating), { synergy: t.synergy, resources: t.resources, quality: t.quality });
+    const ctx = { teamLevel: lv(a), oppLevel: lv(b), format: 'bo3' };
+    const r = M.simulateTeamSeries(new Rng('LS' + i, 0), ctx);
+    assert.deepStrictEqual(M.simulateTeamSeries(new Rng('LS' + i, 0), ctx), r, 'FALLO A4: no determinista');
+    assert.strictEqual(Math.max(r.mapsWon, r.mapsLost), 2, 'FALLO A4: bo3 sin cumplir need');
+  }
+} finally { DCS.game.state = savedGame; }
+
 console.log('OK: engine (carrera idéntica a la referencia ' + hash.slice(0, 12) + ')');
