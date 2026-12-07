@@ -9112,8 +9112,31 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     /* el jugador influye en el resultado según el peso de su rol */
     var role = DCS.data.ROLES[p.role];
     var indiv = (level - DCS.engine.player.effectiveLevel(p, team)) * role.impact * 0.55;
-    var us = teamLevel + indiv + (ctx.momentum || 0) + rng.gauss(0, 1.6);
-    var them = oppLevel + rng.gauss(0, 1.6);
+    /* (teamLevel + indiv) + momentum + gauss: misma suma y tiradas que antes */
+    var core = simulateTeamMap(rng, {
+      teamLevel: teamLevel + indiv, oppLevel: oppLevel,
+      momentum: ctx.momentum, prestige: ctx.prestige, mods: mods
+    });
+    var win = core.win;
+    var statLvl = (mods && mods.lvlShiftStat) ? U.clamp(level + mods.lvlShiftStat, 1, 99) : level;
+
+    return {
+      win: win,
+      level: level,
+      pWin: core.pWin,
+      line: statLine(state, rng, statLvl, win, { teamLevel: teamLevel, varMul: ctx.varMul })
+    };
+  }
+
+  /**
+   * Núcleo neutral de un mapa: dos niveles de equipo y rng explícito.
+   * Sin state, sin mutaciones. ctx {teamLevel, oppLevel, momentum, prestige, mods}
+   * @returns {win:boolean, pWin:number}
+   */
+  function simulateTeamMap(rng, ctx) {
+    var mods = ctx.mods || null;
+    var us = ctx.teamLevel + (ctx.momentum || 0) + rng.gauss(0, 1.6);
+    var them = ctx.oppLevel + rng.gauss(0, 1.6);
     /* ctx.prestige opcional: ajuste de suelo según el evento */
 
     if (mods) { us += mods.us || 0; them += mods.them || 0; }
@@ -9123,15 +9146,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       var b = mapBounds(ctx);
       pWin = U.clamp(pWin + U.clamp(mods.dp, -0.08, 0.08), b.lo, b.hi);
     }
-    var win = rng.chance(pWin);
-    var statLvl = (mods && mods.lvlShiftStat) ? U.clamp(level + mods.lvlShiftStat, 1, 99) : level;
-
-    return {
-      win: win,
-      level: level,
-      pWin: pWin,
-      line: statLine(state, rng, statLvl, win, { teamLevel: teamLevel, varMul: ctx.varMul })
-    };
+    return { win: rng.chance(pWin), pWin: pWin };
   }
 
   /**
@@ -9170,12 +9185,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
    * de mapas para que el llamante acumule estadísticas.
    */
   function simulateSeries(state, rng, ctx) {
-    var fmt = FORMATS[ctx.format || 'bo3'];
-    var mapsWon = 0, mapsLost = 0, momentum = 0;
-    var maps = [];
-
-    while (true) {
-      var res = simulateMap(state, rng, {
+    return runSeries(ctx.format, function (momentum) {
+      return simulateMap(state, rng, {
         team: ctx.team,
         teamLevel: ctx.teamLevel,
         oppLevel: ctx.oppLevel,
@@ -9183,6 +9194,27 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         varMul: ctx.varMul,
         prestige: ctx.prestige
       });
+    });
+  }
+
+  /** Serie neutral: ctx {teamLevel, oppLevel, format, prestige}; sin state. */
+  function simulateTeamSeries(rng, ctx) {
+    return runSeries(ctx.format, function (momentum) {
+      return simulateTeamMap(rng, {
+        teamLevel: ctx.teamLevel, oppLevel: ctx.oppLevel,
+        momentum: momentum, prestige: ctx.prestige
+      });
+    });
+  }
+
+  /** bucle de serie compartido: momentum, need y caso bo2 */
+  function runSeries(format, playMap) {
+    var fmt = FORMATS[format || 'bo3'];
+    var mapsWon = 0, mapsLost = 0, momentum = 0;
+    var maps = [];
+
+    while (true) {
+      var res = playMap(momentum);
       maps.push(res);
       if (res.win) { mapsWon++; momentum = U.clamp(momentum + 1.1, -2.6, 2.6); }
       else { mapsLost++; momentum = U.clamp(momentum - 1.1, -2.6, 2.6); }
@@ -9193,7 +9225,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     }
 
     var won;
-    if (ctx.format === 'bo2') won = mapsWon > mapsLost ? true : (mapsWon === mapsLost ? null : false);
+    if (format === 'bo2') won = mapsWon > mapsLost ? true : (mapsWon === mapsLost ? null : false);
     else won = mapsWon > mapsLost;
 
     return { won: won, mapsWon: mapsWon, mapsLost: mapsLost, maps: maps };
@@ -9205,6 +9237,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     mapWinProbability: mapWinProbability,
     simulateMap: simulateMap,
     simulateSeries: simulateSeries,
+    simulateTeamMap: simulateTeamMap,
+    simulateTeamSeries: simulateTeamSeries,
     stepOpenSeries: stepOpenSeries,
     mapBounds: mapBounds,
     statLine: statLine
