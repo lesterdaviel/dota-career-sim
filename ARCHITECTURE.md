@@ -117,7 +117,7 @@ versión legible del motor antiguo. Ningún test actual lo usa: todos cargan
 | `create-identidad.html` | Prototipo suelto de la pantalla de creación | Histórico |
 | `tools/balance.html` · `tools/balance.js` | Test de balance en navegador sobre `src/` | Sus cifras ya no describen el juego publicado |
 | `tools/build-dist.sh` · `tools/build-dist.ps1` | El build de `src/` a un solo archivo | **Peligroso**: sobrescribiría producción. Solo referencia |
-| `cursor-merge/*.html` (salvo `latest-cursor2`) | Instantáneas del trabajo con Cursor | Registro de estados anteriores a git. Ver `cursor-merge/README.md`. Dos de ellas (`latest-cursor.html`, `broken-inbox.html`) aún enlazan retratos de Steam: no se editan, no son el juego |
+| `cursor-merge/*.html` (salvo `latest-cursor2`) | Instantáneas del trabajo con Cursor | Registro de estados anteriores a git. Ver `cursor-merge/README.md` |
 | `cursor-merge/zip-check/` | Zip de i18n descomprimido | Histórico |
 | `assets/cover-*.svg` (5) | Fondos de la portada | Ya están dentro del monolito; solo los usa `styles/main.css` |
 | `index.zip` | Zip de un `index.html` de 2,2 KB del 26 ago (entrada de `src/`) | Único registro de ese archivo; 913 bytes |
@@ -130,6 +130,7 @@ versión legible del motor antiguo. Ningún test actual lo usa: todos cargan
 | `index1.html` | Build publicado a 4 sep 2026 (3.030.859 bytes); sin referencias; enlazaba retratos de Steam | `git show e930dd5:index1.html > index1.html` |
 | `dota-career-sim.zip` | Paquete del 31 ago (3,6 MB): 26 de sus 28 archivos ya están en el historial; los otros dos son un README de plantilla y un `.nojekyll` vacío | `git show e930dd5:dota-career-sim.zip > dota-career-sim.zip` |
 | `assets/teams/` | Logos del catálogo antiguo de 53 equipos | En el historial anterior a TEAMS-01 |
+| `cursor-merge/latest-cursor.html` · `broken-inbox.html` | Instantáneas del 30 ago; enlazaban retratos de Steam | `git show a85409d:cursor-merge/<archivo>` |
 
 ### SIN SEGUIMIENTO (locales, no se suben ni se borran)
 

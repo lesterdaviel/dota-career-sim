@@ -7,8 +7,8 @@ son el único registro de estados intermedios.
 | Archivo | Qué es | Estado |
 |---|---|---|
 | **`latest-cursor2.html`** | **Fuente de verdad del juego.** Aquí se edita. | **ACTIVO** |
-| `latest-cursor.html` | Snapshot del 30 ago 2026, antes del rediseño V2 | histórico |
-| `broken-inbox.html` | Snapshot con la bandeja rota, guardado para diagnóstico | histórico |
+| `latest-cursor.html` | Snapshot del 30 ago 2026, antes del rediseño V2 | retirado del árbol (enlazaba retratos de Steam): `git show a85409d:cursor-merge/latest-cursor.html` |
+| `broken-inbox.html` | Snapshot con la bandeja rota, guardado para diagnóstico | retirado del árbol (enlazaba retratos de Steam): `git show a85409d:cursor-merge/broken-inbox.html` |
 | `live-current.html` · `live-index-2.html` | Copia de lo que estaba publicado el 29 ago (idénticos entre sí) | histórico |
 | `live-index.html` | Publicado anterior, 29 ago | histórico |
 | `index.html` | Versión temprana del 29 ago (1,5 MB) | histórico |
