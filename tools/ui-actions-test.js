@@ -42,7 +42,7 @@ const READS = {
   'stats.averages': [7, 'lectura'],
   'stats.blank': [1, 'crea un acumulador local nuevo'],
   'heroes.preferredHeroes': [1, 'lectura (ensurePreferred perezosa y determinista)'],
-  'heroes.portraitUrl': [2, 'texto'], 'heroes.topThree': [1, 'lectura'], 'heroes.get': [1, 'lectura'],
+  'heroes.portraitUrl': [2, 'texto'], 'heroes.portraitFallback': [2, 'texto'], 'heroes.topThree': [1, 'lectura'], 'heroes.get': [1, 'lectura'],
   'player.perceivedPotential': [1, 'lectura'], 'player.scoutingOpinion': [1, 'texto'],
   'world.getTeam': [3, 'lectura'], 'world.rosterQuality': [1, 'lectura'], 'world.hasActiveTeam': [1, 'lectura'],
   'world.rankingTable': [1, 'lectura'], 'world.rankEntry': [1, 'lectura'],
