@@ -4798,6 +4798,23 @@ a { color: var(--ember); }
   gap: 16px; margin-top: 24px; align-items: start;
 }
 
+/* UX-04 · Decisiones de la serie (draft, foco, Roshan, high ground) en
+   escritorio. Antes no tenían estilo fuera de móvil: cuatro filas sueltas
+   con media tarjeta vacía. Tablero 2×2, etiqueta D1 y control segmentado.
+   Móvil (≤768px) conserva su bloque propio. */
+@media (min-width: 769px) {
+  .dec-panel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4) var(--sp-5); }
+  .dec-scout, .dec-score, .dec-log { grid-column: 1 / -1; margin: 0; }
+  .dec-row { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+  .dec-lbl { font-size: var(--fz-label); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+  .dec-opts { display: flex; gap: 0; }
+  .dec-opts .btn { flex: 1 1 0; min-height: 36px; border-radius: 0; margin-left: -1px; }
+  .dec-opts .btn:first-child { margin-left: 0; border-radius: var(--radius-s) 0 0 var(--radius-s); }
+  .dec-opts .btn:last-child { border-radius: 0 var(--radius-s) var(--radius-s) 0; }
+  .dec-opts .btn[aria-pressed="true"] { position: relative; z-index: 1; }
+  .dec-desc { font-size: var(--fz-meta); }
+}
+
 /* ============================================================
    3 · TORNEOS
    La importancia de un torneo cambia su tamaño físico, no solo
