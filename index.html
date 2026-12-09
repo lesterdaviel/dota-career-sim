@@ -8173,7 +8173,15 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       }
       if (!used[nick]) { used[nick] = true; return nick; }
     }
-    return 'Player' + rng.int(1000, 9999);
+    /* CORE-04: pool agotado tras muchas temporadas. El respaldo también
+       queda registrado: dos NPC nunca comparten nick. */
+    for (var k = 0; k < 200; k++) {
+      var f = 'Player' + rng.int(1000, 9999);
+      if (!used[f]) { used[f] = true; return f; }
+    }
+    for (var n = 10000; used['Player' + n]; n++) { }
+    used['Player' + n] = true;
+    return 'Player' + n;
   }
 
   function genOrgName(rng, used) {
@@ -8446,10 +8454,30 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     });
   }
 
+  /* CORE-04: el jugador pasa a `role` dentro de su plantilla; el NPC que lo
+     ocupaba hereda el rol anterior del jugador (sin azar), así la plantilla
+     sigue teniendo los cinco roles una sola vez. */
+  function swapPlayerRole(team, role) {
+    var me = null, holder = null;
+    team.roster.forEach(function (m) {
+      if (m.isPlayer) me = m;
+      else if (m.role === role) holder = m;
+    });
+    if (!me || me.role === role) return;
+    if (holder) { holder.role = me.role; syncNpcModel(holder); }
+    me.role = role;
+  }
+
   function joinTeam(state, team, contract) {
     var p = state.player;
-    var idx = -1;
-    for (var i = 0; i < team.roster.length; i++) if (team.roster[i].role === p.role) idx = i;
+    var idx = -1, mine = -1;
+    for (var i = 0; i < team.roster.length; i++) {
+      if (team.roster[i].isPlayer) mine = i;
+      else if (team.roster[i].role === p.role) idx = i;
+    }
+    /* CORE-04: renovar en el mismo equipo (aunque cambie el rol) reutiliza
+       su asiento; nunca deja dos entradas del jugador ni un rol repetido */
+    if (mine >= 0) { swapPlayerRole(team, p.role); idx = mine; }
     if (idx < 0) idx = 0;
     team.roster[idx] = {
       id: 'you', nick: p.nick, name: p.name, role: p.role, age: p.age, rating: p.overall, isPlayer: true,
@@ -8470,7 +8498,11 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       var rng = DCS.runtime.get();
       for (var i = 0; i < team.roster.length; i++) {
         if (team.roster[i].isPlayer) {
-          team.roster[i] = makeNpc(rng, state.world, team.region, p.role, team.quality);
+          /* CORE-04: el sustituto cubre el rol que falta en la plantilla */
+          var held = {};
+          team.roster.forEach(function (m) { if (!m.isPlayer) held[m.role] = true; });
+          var role = D.ROLE_LIST.filter(function (r) { return !held[r]; })[0] || team.roster[i].role;
+          team.roster[i] = makeNpc(rng, state.world, team.region, role, team.quality);
         }
       }
       team.hasPlayer = false;
@@ -8939,6 +8971,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     rosterQuality: rosterQuality,
     joinTeam: joinTeam,
     leaveTeam: leaveTeam,
+    swapPlayerRole: swapPlayerRole,
     evolveWorld: evolveWorld,
     teamsIn: teamsIn,
     ranking: ranking,
@@ -12756,7 +12789,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       changeRole: function (role) {
         p.role = role;
         p.overall = DCS.engine.player.overall(p);
-        if (team) team.roster.forEach(function (m) { if (m.isPlayer) m.role = role; });
+        if (team) DCS.engine.world.swapPlayerRole(team, role);
       },
       changeRegion: function (reg) {
         p.region = reg;
