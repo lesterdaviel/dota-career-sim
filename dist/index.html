@@ -6345,7 +6345,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       logo: null
     },
     t1_league: {
-      id: 't1_league', kind: 'league', level: 'regional', label: 'Liga regional División 1',
+      id: 't1_league', kind: 'league', level: 'regional', label: 'Liga regional de élite',
       regionKey: 'div1',
       prestige: 6, tier: 1, field: 8, groupSeries: 7, format: 'bo3',
       playoff: 2, playoffFormat: 'bo3', prizeRange: [120000, 260000], split: 'flat',
@@ -8295,6 +8295,47 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     });
   }
 
+  /* CORE-04b: repara al cargar partidas guardadas antes de CORE-04 con el
+     jugador duplicado (o fantasma en otro equipo) o con un rol repetido.
+     Una plantilla sana no cambia (idempotente). Sin el azar de la carrera:
+     los sustitutos salen de un Rng sembrado por equipo. */
+  function repairRosters(state) {
+    var world = state && state.world, p = state && state.player;
+    if (!world || !world.teams || !D.ROLE_LIST) return;
+    world.teams.forEach(function (t) {
+      if (!t || !Array.isArray(t.roster)) return;
+      var mine = p && p.teamId === t.id;
+      var keep = -1;
+      if (mine) t.roster.forEach(function (m, i) { if (m && m.isPlayer && (keep < 0 || m.role === p.role)) keep = i; });
+      var drop = [];
+      t.roster.forEach(function (m, i) { if (!m || (m.isPlayer && i !== keep)) drop.push(i); });
+      var missing = function () {
+        var held = {};
+        t.roster.forEach(function (m, i) { if (m && drop.indexOf(i) < 0) held[m.role] = (held[m.role] || 0) + 1; });
+        return D.ROLE_LIST.filter(function (r) { return !held[r]; });
+      };
+      if (drop.length) {
+        var rng = new DCS.rng.Rng('repair|' + t.id, typeof state.year === 'number' ? state.year : 0);
+        drop.slice().forEach(function (i) {
+          var role = missing()[0] || (t.roster[i] && t.roster[i].role) || D.ROLE_LIST[0];
+          t.roster[i] = makeNpc(rng, world, t.region, role, t.quality);
+          drop.splice(drop.indexOf(i), 1);
+        });
+      }
+      /* rol repetido entre NPC: el sobrante pasa al rol que falta */
+      if (mine) swapPlayerRole(t, p.role);
+      var seen = {};
+      t.roster.forEach(function (m) { if (m.isPlayer) seen[m.role] = true; });
+      t.roster.forEach(function (m) {
+        if (m.isPlayer) return;
+        if (!seen[m.role]) { seen[m.role] = true; return; }
+        var r = missing()[0];
+        if (r) { m.role = r; seen[r] = true; syncNpcModel(m); }
+      });
+      t.hasPlayer = t.roster.some(function (m) { return m.isPlayer; });
+    });
+  }
+
   function makeTeam(rng, world, region, tier, spec) {
     var q = U.clamp(rng.gauss(tierQualityMean(tier, region), tier === 1 ? 4 : 5), 12, 95);
     var startTier = (spec && typeof spec.tier === 'number') ? spec.tier : tier;
@@ -8972,6 +9013,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     joinTeam: joinTeam,
     leaveTeam: leaveTeam,
     swapPlayerRole: swapPlayerRole,
+    repairRosters: repairRosters,
     evolveWorld: evolveWorld,
     teamsIn: teamsIn,
     ranking: ranking,
@@ -15722,6 +15764,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       DCS.engine.world.ensureRosterCountries(state);
       /* modelo NPC de ocho atributos simulados: determinista, aditivo */
       if (DCS.engine.world.ensureNpcModels) DCS.engine.world.ensureNpcModels(state);
+      /* CORE-04b: jugador duplicado o rol repetido en guardados anteriores */
+      if (DCS.engine.world.repairRosters) DCS.engine.world.repairRosters(state);
     }
     migrateContractTerms(state);
     if (!state.eventLog) state.eventLog = [];

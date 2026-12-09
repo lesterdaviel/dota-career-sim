@@ -96,6 +96,39 @@ ok(titles > 0 && dissolutions > 0, 'el mundo no evoluciona (títulos ' + titles 
   check(s, 'salida');
 }
 
+/* 2b. CORE-04b: guardados anteriores a CORE-04 se reparan al cargar */
+{
+  const s = newCareer('REPAIR-1');
+  DCS.runtime.bind(s);
+  const team = s.world.teams.find(t => t.tier === 3 && t.region === 'weu');
+  W.joinTeam(s, team, { years: 2, salary: 1, signedYear: s.year });
+  const healthy = JSON.stringify(s.world);
+  W.repairRosters(s);
+  ok(JSON.stringify(s.world) === healthy, 'la reparación cambia una plantilla sana');
+  const other = s.world.teams.find(t => t !== team && t.region === 'weu');
+  const me = team.roster.find(m => m.isPlayer);
+  /* forma del fallo viejo: renovación con otro rol (dos entradas), rol
+     repetido entre NPC y un jugador fantasma en otro equipo */
+  team.roster[team.roster.findIndex(m => !m.isPlayer)] = Object.assign({}, me, { role: 'pos5' });
+  other.roster[0] = Object.assign({}, me);
+  other.roster[1].role = other.roster[2].role;
+  s.player.role = 'pos5';
+  DCS.store.setSilent(false); DCS.store.save(s); DCS.store.setSilent(true);
+  const c = DCS.store.load();
+  ok(c, 'no carga el guardado dañado');
+  check(c, 'guardado dañado reparado');
+  ok(c.world.teams.find(t => t.id === team.id).roster.find(m => m.isPlayer).role === 'pos5', 'el jugador no conserva su rol tras reparar');
+  ok(c.player.teamId === team.id && c.player.money === s.player.money, 'la reparación toca el progreso del jugador');
+  const again = JSON.parse(JSON.stringify(c)); DCS.store.migrate(again);
+  ok(JSON.stringify(again.world) === JSON.stringify(c.world), 'la reparación no es idempotente');
+}
+
+/* 2c. ninguna liga regional repite nombre (títulos del ranking distinguibles) */
+{
+  const labels = Object.values(D.TOURNAMENT_TEMPLATES).filter(t => t && t.regional).map(t => t.label);
+  ok(new Set(labels).size === labels.length, 'nombres de plantilla regional repetidos: ' + labels.join(' / '));
+}
+
 /* 3. carreras completas con semillas */
 const regs = ['weu', 'eeu', 'cn', 'sea', 'na', 'sa'];
 for (let i = 0; i < 6; i++) {
@@ -119,4 +152,4 @@ for (let i = 0; i < 3; i++) {
   ok(strip(ref) === strip(c), a.seed + ': tras cargar, la partida diverge');
 }
 
-console.log('OK: world — 2 mundos sin protagonista × 30 temporadas deterministas (' + dissolutions + ' disoluciones, ' + titles + ' títulos), identidades y plantillas únicas, cambio de rol y renovación, 6 carreras y 3 guardar/cargar a mitad de temporada idénticos.');
+console.log('OK: world — 2 mundos sin protagonista × 30 temporadas deterministas (' + dissolutions + ' disoluciones, ' + titles + ' títulos), identidades y plantillas únicas, cambio de rol y renovación, guardados dañados reparados al cargar, ligas sin nombre repetido, 6 carreras y 3 guardar/cargar a mitad de temporada idénticos.');
