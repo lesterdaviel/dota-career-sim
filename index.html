@@ -9044,7 +9044,10 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   var BY_ID = Object.create(null);
   for (var i = 0; i < HEROES.length; i++) BY_ID[HEROES[i].id] = HEROES[i];
 
-  var CDN = 'https://cdn.cloudflare.steamstatic.com';
+  /* ASSETS-01: sin retratos del CDN de Steam (no hay permiso explícito de
+     Valve para mostrarlos en una web de terceros). Retrato propio: iniciales
+     sobre el color del atributo principal, SVG inline, sin red. */
+  var ATTR_FILL = { str: '#6e2a2a', agi: '#24573a', int: '#263f6b', all: '#5c4a22' };
   /* ROLE_POOL: filtro por etiquetas Valve. Respaldo de poolForRole.
      pickForMap y ensurePreferred usan POSITION_POOLS (circuito real). */
   var ROLE_POOL = {
@@ -9109,8 +9112,13 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
 
   function portraitUrl(hero) {
     if (!hero) return '';
-    if (hero.img && hero.img.indexOf('http') === 0) return hero.img;
-    return CDN + (hero.img || ('/apps/dota2/images/dota_react/heroes/' + hero.slug + '.png'));
+    var words = String(hero.localized_name || hero.slug || '?').replace(/[^A-Za-z0-9 -]/g, '').split(/[\s-]+/);
+    var ini = words.filter(Boolean).slice(0, 2).map(function (w) { return w.charAt(0); }).join('').toUpperCase() || '?';
+    return 'data:image/svg+xml,' + encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="72" height="40" viewBox="0 0 72 40">' +
+      '<rect width="72" height="40" fill="' + (ATTR_FILL[hero.primary_attr] || '#2a303c') + '"/>' +
+      '<text x="36" y="26" text-anchor="middle" fill="#e8ecf2" font-size="16" font-weight="700" ' +
+      'font-family="sans-serif">' + ini + '</text></svg>');
   }
 
   function poolForRole(role) {
