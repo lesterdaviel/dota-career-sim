@@ -32,10 +32,10 @@ done
 cdn=$(grep -Eo '<script[^>]*src=[^>]*(unpkg|jsdelivr|cdnjs)[^>]*>' "$MONO" | head -3)
 if [ -z "$cdn" ]; then row "script CDN" PASS "ninguno"; else row "script CDN" FAIL "$cdn"; fi
 
-# c2) Recursos remotos: solo flagcdn (dominio público, enlace permitido) y Google Fonts (OFL).
-#     Nada de arte de Valve desde Steam (sin permiso explícito): ASSETS-01.
-remote=$(grep -oE 'https?://[a-zA-Z0-9.-]+' "$MONO" | sort -u | grep -vE '^https?://(flagcdn\.com|fonts\.googleapis\.com|fonts\.gstatic\.com|www\.w3\.org|dltv\.org)$' | tr '\n' ' ')
-if [ -z "$remote" ]; then row "dominios remotos" PASS "solo flagcdn, Google Fonts y enlace a dltv.org"; else row "dominios remotos" FAIL "$remote"; fi
+# c2) Recursos remotos permitidos: flagcdn (dominio público), Google Fonts (OFL) y retratos de héroes
+#     del CDN de Steam (decisión del usuario del 9 dic 2026, riesgo de marca aceptado). Ningún otro.
+remote=$(grep -oE 'https?://[a-zA-Z0-9.-]+' "$MONO" | sort -u | grep -vE '^https?://(flagcdn\.com|fonts\.googleapis\.com|fonts\.gstatic\.com|www\.w3\.org|dltv\.org|cdn\.cloudflare\.steamstatic\.com)$' | tr '\n' ' ')
+if [ -z "$remote" ]; then row "dominios remotos" PASS "solo flagcdn, Google Fonts, retratos de Steam y enlace a dltv.org"; else row "dominios remotos" FAIL "$remote"; fi
 
 # d) Logos del catálogo: el monolito construye las rutas por concatenación, así que se valida la carpeta.
 nfiles=$(ls "$LOGOS/logos" 2>/dev/null | wc -l | tr -d ' ')

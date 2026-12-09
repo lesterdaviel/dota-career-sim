@@ -9146,9 +9146,11 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   var BY_ID = Object.create(null);
   for (var i = 0; i < HEROES.length; i++) BY_ID[HEROES[i].id] = HEROES[i];
 
-  /* ASSETS-01: sin retratos del CDN de Steam (no hay permiso explícito de
-     Valve para mostrarlos en una web de terceros). Retrato propio: iniciales
-     sobre el color del atributo principal, SVG inline, sin red. */
+  /* Retratos reales desde el CDN de Steam por decisión del usuario (9 dic
+     2026), con el riesgo de marca aceptado (ver ARCHITECTURE.md). Si el
+     CDN no responde, portraitFallback: iniciales sobre el color del
+     atributo principal, SVG inline, sin red. */
+  var CDN = 'https://cdn.cloudflare.steamstatic.com';
   var ATTR_FILL = { str: '#6e2a2a', agi: '#24573a', int: '#263f6b', all: '#5c4a22' };
   /* ROLE_POOL: filtro por etiquetas Valve. Respaldo de poolForRole.
      pickForMap y ensurePreferred usan POSITION_POOLS (circuito real). */
@@ -9213,6 +9215,12 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
 
 
   function portraitUrl(hero) {
+    if (!hero) return '';
+    if (hero.img && hero.img.indexOf('http') === 0) return hero.img;
+    return CDN + (hero.img || ('/apps/dota2/images/dota_react/heroes/' + hero.slug + '.png'));
+  }
+
+  function portraitFallback(hero) {
     if (!hero) return '';
     var words = String(hero.localized_name || hero.slug || '?').replace(/[^A-Za-z0-9 -]/g, '').split(/[\s-]+/);
     var ini = words.filter(Boolean).slice(0, 2).map(function (w) { return w.charAt(0); }).join('').toUpperCase() || '?';
@@ -9336,6 +9344,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     list: HEROES,
     get: get,
     portraitUrl: portraitUrl,
+    portraitFallback: portraitFallback,
     poolForRole: poolForRole,
     poolForPosition: poolForPosition,
     pickForMap: pickForMap,
@@ -19096,18 +19105,14 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     var list = (DCS.engine.heroes && DCS.engine.heroes.preferredHeroes)
       ? DCS.engine.heroes.preferredHeroes(state) : [];
     if (!list.length) return '';
-    var placeholder = 'data:image/svg+xml,' + encodeURIComponent(
-      '<svg xmlns="http://www.w3.org/2000/svg" width="72" height="40" viewBox="0 0 72 40">' +
-      '<rect width="72" height="40" fill="#0b0e14"/><text x="36" y="24" text-anchor="middle" ' +
-      'fill="#5a6275" font-size="10" font-family="sans-serif">?</text></svg>'
-    );
     var rows = list.map(function (hero) {
       var name = hero.localized_name;
       var src = DCS.engine.heroes.portraitUrl(hero);
       return '<div class="pref-hero">' +
         '<img class="hero-portrait" src="' + c.esc(src) + '" alt="' + c.esc(name) +
         '" width="72" height="40" loading="lazy" decoding="async" ' +
-        'onerror="this.onerror=null;this.src=\'' + placeholder + '\'">' +
+        'data-fallback="' + c.esc(DCS.engine.heroes.portraitFallback(hero)) + '" ' +
+        'onerror="this.onerror=null;this.src=this.dataset.fallback">' +
         '<div class="pref-hero-name">' + c.esc(name) + '</div></div>';
     }).join('');
     return c.card({
@@ -20229,7 +20234,9 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       return '<div class="hero-top-row">' +
         '<img class="hero-portrait" src="' + c.esc(src) + '" alt="' +
         c.esc(t('heroes.portraitAlt', { name: name }, name)) +
-        '" width="72" height="40" loading="lazy" decoding="async">' +
+        '" width="72" height="40" loading="lazy" decoding="async"' +
+        (hero ? ' data-fallback="' + c.esc(DCS.engine.heroes.portraitFallback(hero)) + '" onerror="this.onerror=null;this.src=this.dataset.fallback"' : '') +
+        '>' +
         '<div class="hero-top-main"><div class="hero-top-name">' + c.esc(name) + '</div>' +
         '<div class="hero-top-meta">' + meta + '</div></div></div>';
     }).join('');

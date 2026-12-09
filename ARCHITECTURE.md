@@ -33,14 +33,14 @@ Recursos remotos (comprobado con `tools/qa.sh`, check «dominios remotos»):
 |---|---|---|---|
 | `flagcdn.com` | Banderas de países | Sí: «The flag images … are in the public domain and can be used freely without restriction» (flagpedia.net/terms, operador de flagcdn); el embed por `<img>` es el uso documentado en flagpedia.net/download/api | El juego funciona; se ve el texto alternativo |
 | `fonts.googleapis.com` / `fonts.gstatic.com` | Tipografía Saira Condensed | Licencia SIL Open Font License | Cae a la fuente del sistema |
+| `cdn.cloudflare.steamstatic.com` | Retratos reales de los héroes | **No**: Valve no da permiso explícito para mostrar su arte en una web de terceros (el permiso de «Fan Art» del Steam Subscriber Agreement §2.D es para obras de fans no comerciales y no menciona webs ni enlazado). Se mantienen **por decisión del usuario (9 dic 2026), con el riesgo de marca aceptado** | Retrato propio inline (iniciales sobre el color del atributo) vía `onerror` |
 | `dltv.org/ranking` | Enlace de crédito del catálogo (no se descarga nada) | — | — |
 
-Los retratos de héroes **ya no** se cargan del CDN de Steam (ASSETS-01): Valve
-no da permiso explícito para mostrar su arte en una web de terceros (el permiso
-de «Fan Art» del Steam Subscriber Agreement §2.D es para obras de fans y no
-menciona webs ni enlazado). Ahora son un SVG propio inline: iniciales sobre el
-color del atributo principal. Los nombres de héroes, equipos y torneos son
-marcas de sus titulares; este proyecto no asume derechos sobre ellas.
+**Imágenes incrustadas con riesgo de marca aceptado** (decisión del usuario,
+9 dic 2026): la medalla de rango «Ancestral I» de Dota y los logos de The
+International, BLAST Slam, PGL Wallachia, ESL One y DreamLeague van en
+`DCS.assetsInline` sin permiso verificado. Los nombres de héroes, equipos y
+torneos son marcas de sus titulares; este proyecto no asume derechos sobre ellas.
 
 Después de cada tanda de cambios:
 
@@ -164,6 +164,6 @@ Comprobado el 9 dic 2026: esa URL responde 200 y sirve exactamente el
    Los tests cargan el artefacto real, no `src/`.
 4. **Nada de `src/`, `styles/` ni `tools/balance.*`.** Están congelados. Si algo
    de ahí parece útil, se copia al monolito.
-5. **Ningún recurso remoto nuevo** sin permiso verificable; el check «dominios
+5. **Ningún recurso remoto nuevo** sin permiso verificable o decisión explícita del usuario; el check «dominios
    remotos» de `qa.sh` falla si aparece uno.
 6. **Un commit por tanda.** El histórico ya no vive en copias `*-latest-*.html`.
