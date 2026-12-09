@@ -334,3 +334,41 @@ La jerarquía se declara en el marcado, nunca se deduce de la posición.
 
 **Prohibido** resolver la jerarquía o las celdas huérfanas con
 `:nth-child()` / `:last-child`: se rompe en cuanto un dato es condicional.
+
+---
+
+## Addendum · Valores definitivos (UX-03, 9/12/2026)
+
+Decisión del usuario: **consolidar los valores que el juego ya usaba**, no
+adoptar los del tablero D1. Estos son los definitivos; `tools/qa.sh` falla si
+reaparece un tamaño de letra literal de cuerpo.
+
+**Escala de texto diario (6 pasos)** — todo `font-size` ≤ 22px va por token:
+
+| Token | px | Uso |
+|---|---|---|
+| `--fz-label` (= `--fz-xs`) | 12 | Etiquetas, versalitas con tracking. **Suelo absoluto** |
+| `--fz-meta` | 13 | Metadato, pie de dato, fila secundaria |
+| `--fz-sm` | 14 | Texto secundario, celdas |
+| `--fz-body` (= `--fz-h3`) | 16 | Cuerpo y título dentro de panel |
+| `--fz-stat` | 20 | Cifra en tabla, tile o KPI |
+| `--fz-h2` | 22 | Cabecera de sección |
+
+Por encima de 22px solo los tokens de jerarquía ya existentes (`--fz-h1`,
+`--fz-figure`, `--fz-3xl`, `--fz-4xl`, `--fz-display`, `--bx-*`) y los
+`clamp()` de portada y registro ceremonial.
+
+**Espaciado:** rejilla de 4px con `--sp-1…--sp-9` (4·8·12·16·24·32·48·64·96).
+Los alias `--space-*` se eliminaron. `margin`/`padding`/`gap` en múltiplos
+de 4; solo se admiten 1–2px como filete. Consolidación: 390 valores movidos
+al múltiplo de 4 más cercano (empate → múltiplo de 8), de 408 usos fuera de
+rejilla a 23 (filetes y `calc`).
+
+**Color:** la paleta de `:root` es la definitiva (grafito `--bg…--panel-3`,
+`--line`, `--text…--text-3`, acento único `--ember`, `--gold` solo para lo
+ganado, tiers y posiciones). Los hex literales idénticos a un token se
+sustituyeron por el token.
+
+**Medido tras consolidar** (11 pantallas × 390/900/1440px, contra la versión
+anterior): 0 desbordamientos horizontales, 0 textos recortados nuevos,
+tamaño mínimo 12px, altura total de contenido +1,0 %.
