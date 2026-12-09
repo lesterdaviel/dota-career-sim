@@ -18839,8 +18839,13 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       '</section>';
 
     return identity + S.bxFixture(state) + ledger +
+      /* UX-02: columnas equilibradas. Antes la izquierda apilaba cinco
+         tarjetas (~2.100 px) y la derecha solo Progresión (~220 px). La
+         ancha queda para la decisión (plan de entrenamiento); la estrecha,
+         para la consulta. En una columna (móvil) el orden no cambia. */
       '<div class="bx-secondary">' +
-        '<div>' + S.trainingCard(state) + S.reportCard(state, { collapsible: true }) + contract +
+        '<div>' + S.trainingCard(state) + '</div>' +
+        '<div>' + S.reportCard(state, { collapsible: true }) + contract +
           (team && team.roster && team.roster.length
             ? c.card({
                 collapsible: 'plantilla',
@@ -18852,8 +18857,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
                 delay: 40
               })
             : '') +
+          progressCard +
         '</div>' +
-        '<div>' + progressCard + '</div>' +
       '</div>';
   };
 
