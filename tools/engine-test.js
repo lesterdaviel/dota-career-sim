@@ -26,8 +26,9 @@ function traced(seed) {
 }
 
 /* ---------- A3: huella de la ruta de carrera ---------- */
-/* Referencia generada con el código previo a CORE-02 (mismo generador). */
-const CAREER_REF = '6033273d82252fdd3471ea3cead145338cbb7513519c2d0e65c5fbcf4d884921';
+/* Referencia regenerada en CORE-05 (12 dic 2026): el mapa por fases consume
+   más tiradas por mapa. La de CORE-02 era 6033273d8225…; esta fija la nueva. */
+const CAREER_REF = '7183c72eede4c7d1162751c4dce1a0405c9df36f5154cfeebbbfede866f70686';
 function careerTrace() {
   const out = [];
   const players = [['mid', 'mechanical'], ['pos5', 'smart'], ['carry', 'aggressive'], ['offlane', 'consistent']];
@@ -79,7 +80,7 @@ try {
         const before = JSON.stringify(ctx);
         const r = M.simulateTeamMap(new Rng('N' + i, 0), ctx);
         assert.strictEqual(JSON.stringify(ctx), before, 'FALLO A2: ctx mutado (map)');
-        assert.deepStrictEqual(Object.keys(r).sort(), ['pWin', 'win']);
+        assert.deepStrictEqual(Object.keys(r).sort(), ['pWin', 'phases', 'win']);
         assert.ok(typeof r.win === 'boolean' && r.pWin >= b.lo && r.pWin <= b.hi, 'FALLO: pWin fuera de mapBounds');
         assert.deepStrictEqual(M.simulateTeamMap(new Rng('N' + i, 0), ctx), r, 'FALLO A2: no determinista');
       });

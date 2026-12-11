@@ -141,7 +141,7 @@ for (let i = 0; i < 6; i++) {
 const strip = o => JSON.stringify(o, (k, v) => (k === 'createdAt' || k === 'savedAt' ? undefined : v));
 for (let i = 0; i < 3; i++) {
   const a = newCareer('WSAVE-' + i, regs[i]);
-  drive(a, 70 + i * 61);
+  drive(a, 70 + i * 41); /* CORE-05: con 61 WSAVE-2 ya se retiraba en el paso 185 */
   ok(!a.finished && a.season, a.seed + ': el corte no cae en mitad de temporada');
   DCS.store.setSilent(false); ok(DCS.store.save(a), a.seed + ': no guarda'); DCS.store.setSilent(true);
   const ref = JSON.parse(JSON.stringify(a)); DCS.store.migrate(ref);

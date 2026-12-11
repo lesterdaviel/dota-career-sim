@@ -8569,6 +8569,40 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     return lineupStrength(levels, team);
   }
 
+  /* CORE-05: entradas del motor por fases para cualquier equipo (IA o el
+     del protagonista; mismo cálculo para ambos). Atributos medios de la
+     alineación (el jugador aporta los suyos), dominio de héroes = pool
+     sobre la media de atributos, química = synergy, forma = últimos
+     puestos jugados, estilo de composición = rivalStyle. fatigue: la del
+     jugador pesa 1/5 + opts.fatigue (carga del evento). */
+  function teamSide(state, team, opts) {
+    if (!team) return null;
+    var keys = ['mech', 'sense', 'ment', 'pool'], acc = { mech: 0, sense: 0, ment: 0, pool: 0 }, n = 0, fat = 0;
+    (team.roster || []).forEach(function (m) {
+      var a = m.isPlayer ? (state && state.player && state.player.attrs) : m.attrs;
+      if (m.isPlayer && a) fat += (state.player.fatigue || 0) / 5;
+      if (!a) return;
+      keys.forEach(function (k) { acc[k] += a[k] || 0; });
+      n++;
+    });
+    /* rk.last va del más reciente al más antiguo; solo temporadas cerradas,
+       para que la forma no cambie mientras se juega la propia temporada */
+    var yr = state && state.year;
+    var last = (team.rk && team.rk.last || []).filter(function (x) { return x && (yr == null || x.y < yr); }).slice(0, 3);
+    var side = {
+      chemistry: team.synergy,
+      form: last.length ? U.clamp(70 - 5 * U.avg(last.map(function (x) { return x.pl || 8; })), 30, 70) : 50,
+      fatigue: fat + ((opts && opts.fatigue) || 0),
+      style: DCS.engine.decisions ? DCS.engine.decisions.rivalStyle(team.id, state && state.year) : 'balanced'
+    };
+    if (n) {
+      keys.forEach(function (k) { acc[k] /= n; });
+      side.mech = acc.mech; side.sense = acc.sense; side.ment = acc.ment;
+      side.mastery = 50 + acc.pool - (acc.mech + acc.sense + acc.ment + acc.pool) / 4;
+    }
+    return side;
+  }
+
   function rosterQuality(team) {
     var vals = team.roster.filter(function (m) { return !m.isPlayer; }).map(function (m) { return m.rating; });
     return vals.length ? Math.round(U.avg(vals)) : team.quality;
@@ -9012,14 +9046,21 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     var rng = new DCS.rng.Rng(String(state.seed) + '|AISIM|' + key, 0);
     var n = field.length;
     if (!n) return [];
-    var lvl = {}, row = {};
+    var lvl = {}, row = {}, side = {};
     var table = field.map(function (t, i) {
       lvl[t.id] = lineupStrength(t.roster.filter(function (m) { return !m.isPlayer; })
         .map(function (m) { return m.rating; }), t);
+      side[t.id] = teamSide({ year: state.year }, t); /* sin state.player: el roster de la IA */
       return (row[t.id] = { id: t.id, seriesW: 0, seriesL: 0, mapW: 0, mapL: 0, h2h: {}, seed: n - i });
     });
+    /* CORE-05: fatiga del evento = series ya jugadas (el bracket inferior pesa) */
+    function sideNow(id) {
+      var r = row[id];
+      return Object.assign({}, side[id], { fatigue: Math.min(40, (r.seriesW + r.seriesL) * 4) });
+    }
     function play(a, b, fmt) {
-      return M.simulateTeamSeries(rng, { teamLevel: lvl[a], oppLevel: lvl[b], format: fmt, prestige: tpl.prestige });
+      return M.simulateTeamSeries(rng, { teamLevel: lvl[a], oppLevel: lvl[b], format: fmt, prestige: tpl.prestige,
+        us: sideNow(a), them: sideNow(b) });
     }
     function group(a, b) {
       var r = play(a.id, b.id, tpl.format);
@@ -9123,6 +9164,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     hasActiveTeam: hasActiveTeam,
     teamStrength: teamStrength,
     lineupStrength: lineupStrength,
+    teamSide: teamSide,
     newcomerPenaltyOf: newcomerPenaltyOf,
     npcModel: npcModel,
     syncNpcModel: syncNpcModel,
@@ -9482,7 +9524,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     /* (teamLevel + indiv) + momentum + gauss: misma suma y tiradas que antes */
     var core = simulateTeamMap(rng, {
       teamLevel: teamLevel + indiv, oppLevel: oppLevel,
-      momentum: ctx.momentum, prestige: ctx.prestige, mods: mods
+      momentum: ctx.momentum, prestige: ctx.prestige, mods: mods,
+      us: ctx.us, them: ctx.them
     });
     var win = core.win;
     var statLvl = (mods && mods.lvlShiftStat) ? U.clamp(level + mods.lvlShiftStat, 1, 99) : level;
@@ -9500,20 +9543,97 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
    * Sin state, sin mutaciones. ctx {teamLevel, oppLevel, momentum, prestige, mods}
    * @returns {win:boolean, pWin:number}
    */
+  /* ---------- CORE-05: mapa por fases (draft → early → mid → late) ----------
+     1. Factores (forma, fatiga, dominio de héroes, presión × mentalidad y
+        counter de composición) ajustan la ventaja previa sobre el nivel
+        rival; de ahí sale pWin, acotada por mapBounds como siempre.
+     2. Las fases reparten ese favoritismo en una ventaja L que se ARRASTRA
+        de fase en fase con ruido, errores (fatiga, presión, poca química) y
+        el timing de la composición. Gana quien acaba con L > 0, así que
+        quien va por delante en mid gana más, pero hay remontadas.
+     3. La deriva se compensa (errores esperados incluidos) para que
+        P(L > 0) ≈ pWin: el favorito gana más, nunca siempre.
+     Mecánica/táctica/mentalidad no suben el total (ya están en el nivel):
+     deciden EN QUÉ fase es fuerte un equipo (desviación sobre su media).
+     Lado (ctx.us / ctx.them) opcional: sin él, factores neutros. */
+  var PHASES = ['early', 'mid', 'late'];
+  var PH_SD = { draft: 0.6, early: 1.0, mid: 1.0, late: 0.9 };
+  var PH_VAR = 0.36 + 1 + 1 + 0.81;
+  var PH_SHARE = { draft: 0.15, early: 0.25, mid: 0.30, late: 0.30 };
+  var PH_ATTR = { early: 'mech', mid: 'sense', late: 'ment' };
+  var STYLE_TIMING = { early: { early: 0.3, mid: 0, late: -0.3 }, late: { early: -0.3, mid: 0, late: 0.3 }, balanced: { early: 0, mid: 0, late: 0 } };
+  /* counter cíclico de composición, en puntos de nivel: early > late > balanced > early */
+  var COUNTER = { early: { late: 0.8, balanced: -0.8 }, late: { balanced: 0.8, early: -0.8 }, balanced: { early: 0.8, late: -0.8 } };
+  var ERR_SWING = 0.8, FACTOR_CAP = 6;
+  var PHASE_CFG = { sd: PH_SD, share: PH_SHARE, counter: COUNTER, errSwing: ERR_SWING, factorCap: FACTOR_CAP };
+
+  function num(v) { return typeof v === 'number' && isFinite(v) ? v : null; }
+  function sideOf(x) {
+    x = x || {};
+    var a = num(x.mech), b = num(x.sense), c = num(x.ment);
+    var m = a != null && b != null && c != null ? (a + b + c) / 3 : null;
+    return {
+      form: num(x.form) != null ? x.form : 50,
+      fatigue: U.clamp(num(x.fatigue) || 0, 0, 100),
+      mastery: num(x.mastery) != null ? x.mastery : 50,
+      chem: num(x.chemistry) != null ? x.chemistry : 55,
+      ment: c,
+      style: COUNTER[x.style] ? x.style : 'balanced',
+      dev: m == null ? { mech: 0, sense: 0, ment: 0 } : { mech: a - m, sense: b - m, ment: c - m }
+    };
+  }
+  /* presión del evento 0..1: solo pesa desde prestige 7 (majors, TI) */
+  function pressureOf(ctx) {
+    var p = ctx && typeof ctx.prestige === 'number' ? ctx.prestige : 0;
+    return U.clamp((p - 6) / 4, 0, 1);
+  }
+  /** ventaja de factores en puntos de nivel (acotada) */
+  function factorEdge(u, t, pr) {
+    var e = (u.form - t.form) * 0.04 - (u.fatigue - t.fatigue) * 0.03 +
+      (u.mastery - t.mastery) * 0.05 + (COUNTER[u.style][t.style] || 0);
+    if (u.ment != null && t.ment != null) e += pr * (u.ment - t.ment) * 0.05;
+    return U.clamp(e, -FACTOR_CAP, FACTOR_CAP);
+  }
+  /** probabilidad de un error grave por fase */
+  function errProb(s, pr) {
+    var mentalGap = s.ment == null ? 15 : 70 - s.ment;
+    return U.clamp(0.08 + s.fatigue * 0.002 + (55 - s.chem) * 0.002 + pr * mentalGap * 0.002, 0.02, 0.35);
+  }
+
   function simulateTeamMap(rng, ctx) {
     var mods = ctx.mods || null;
-    var us = ctx.teamLevel + (ctx.momentum || 0) + rng.gauss(0, 1.6);
-    var them = ctx.oppLevel + rng.gauss(0, 1.6);
-    /* ctx.prestige opcional: ajuste de suelo según el evento */
-
+    var u = sideOf(ctx.us), t = sideOf(ctx.them), pr = pressureOf(ctx);
+    var us = ctx.teamLevel + (ctx.momentum || 0) + factorEdge(u, t, pr);
+    var them = ctx.oppLevel;
     if (mods) { us += mods.us || 0; them += mods.them || 0; }
 
+    var b = mapBounds(ctx);
     var pWin = mapWinProbability(us, them, ctx);
-    if (mods && mods.dp) {
-      var b = mapBounds(ctx);
-      pWin = U.clamp(pWin + U.clamp(mods.dp, -0.08, 0.08), b.lo, b.hi);
+    if (mods && mods.dp) pWin = U.clamp(pWin + U.clamp(mods.dp, -0.08, 0.08), b.lo, b.hi);
+
+    /* deriva que hace P(L > 0) ≈ pWin (probit ≈ logit / 1,702) */
+    var pu = errProb(u, pr), pt = errProb(t, pr);
+    var errNet = 3 * (pt - pu) * ERR_SWING;
+    var sig = Math.sqrt(PH_VAR + 3 * ERR_SWING * ERR_SWING * (pu * (1 - pu) + pt * (1 - pt)));
+    var mu = sig * Math.log(pWin / (1 - pWin)) / 1.702 - errNet;
+
+    var L = mu * PH_SHARE.draft + rng.gauss(0, PH_SD.draft);
+    var lead = [L], err = [];
+    for (var i = 0; i < PHASES.length; i++) {
+      var k = PHASES[i];
+      L += mu * PH_SHARE[k] + (u.dev[PH_ATTR[k]] - t.dev[PH_ATTR[k]]) * 0.04 +
+        STYLE_TIMING[u.style][k] - STYLE_TIMING[t.style][k] + rng.gauss(0, PH_SD[k]);
+      var eu = rng.chance(pu), et = rng.chance(pt);
+      if (eu) L -= ERR_SWING;
+      if (et) L += ERR_SWING;
+      err.push([eu ? 1 : 0, et ? 1 : 0]);
+      lead.push(L);
     }
-    return { win: rng.chance(pWin), pWin: pWin };
+    var win = L > 0;
+    return {
+      win: win, pWin: pWin,
+      phases: { lead: lead, err: err, styles: [u.style, t.style], comeback: win !== (lead[2] > 0) }
+    };
   }
 
   /**
@@ -9531,7 +9651,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       momentum: open.momentum || 0,
       varMul: ctx.varMul,
       prestige: ctx.prestige,
-      mods: mods
+      mods: mods,
+      us: ctx.us, them: ctx.them
     });
     open.maps.push(res);
     if (res.win) { open.mapsWon++; open.momentum = U.clamp((open.momentum || 0) + 1.1, -2.6, 2.6); }
@@ -9559,17 +9680,19 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         oppLevel: ctx.oppLevel,
         momentum: momentum,
         varMul: ctx.varMul,
-        prestige: ctx.prestige
+        prestige: ctx.prestige,
+        us: ctx.us, them: ctx.them
       });
     });
   }
 
-  /** Serie neutral: ctx {teamLevel, oppLevel, format, prestige}; sin state. */
+  /** Serie neutral: ctx {teamLevel, oppLevel, format, prestige, us?, them?}; sin state. */
   function simulateTeamSeries(rng, ctx) {
     return runSeries(ctx.format, function (momentum) {
       return simulateTeamMap(rng, {
         teamLevel: ctx.teamLevel, oppLevel: ctx.oppLevel,
-        momentum: momentum, prestige: ctx.prestige
+        momentum: momentum, prestige: ctx.prestige,
+        us: ctx.us, them: ctx.them
       });
     });
   }
@@ -9606,6 +9729,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     simulateSeries: simulateSeries,
     simulateTeamMap: simulateTeamMap,
     simulateTeamSeries: simulateTeamSeries,
+    PHASE_CFG: PHASE_CFG,
     statLineFor: statLineFor,
     stepOpenSeries: stepOpenSeries,
     mapBounds: mapBounds,
@@ -10371,11 +10495,15 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     var DEC = DCS.engine.decisions;
     var pause = !!(opts && opts.pause);
     var r, decUsed = false;
+    /* CORE-05: mismos lados que la IA; el rival real si está en el mundo */
+    var W = DCS.engine.world;
+    var sideRef = live.open ? live.open.oppRef : (opponent && typeof opponent === 'object' ? opponent : oppRef(live, oppIndex || 0));
+    var us = W.teamSide(state, team), them = sideRef && sideRef.id != null ? W.teamSide(state, W.getTeam(state, sideRef.id)) : null;
     if (!live.open && !pause && !DEC.planActive(live.plan)) {
-      /* camino clásico intacto: mismas tiradas y en el mismo orden */
+      /* camino clásico: mismas tiradas y en el mismo orden que mapa a mapa */
       r = DCS.engine.match.simulateSeries(state, rng, {
         team: team, teamLevel: live.teamLevel, oppLevel: oppLevel, format: format,
-        prestige: (tpl && tpl.prestige) || live.prestige || null
+        prestige: (tpl && tpl.prestige) || live.prestige || null, us: us, them: them
       });
     } else {
       if (!live.open) {
@@ -10394,7 +10522,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
           live.seriesPlayed + '|' + op.maps.length, 0);
         var rm = DEC.resolveMods(op, live.plan, style, decRng);
         sr = DCS.engine.match.stepOpenSeries(state, rng, op, {
-          team: team, teamLevel: op.teamLevel, prestige: (tpl && tpl.prestige) || live.prestige || null, mods: rm.mods
+          team: team, teamLevel: op.teamLevel, prestige: (tpl && tpl.prestige) || live.prestige || null, mods: rm.mods,
+          us: us, them: them
         });
         if (rm.mods) { op.maps[op.maps.length - 1].ev = rm.events; op.dec = true; }
         op.lastDraft = rm.mods && live.plan.draft && live.plan.draft !== 'auto' ? live.plan.draft : null;
