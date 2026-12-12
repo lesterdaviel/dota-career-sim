@@ -28,7 +28,7 @@ function traced(seed) {
 /* ---------- A3: huella de la ruta de carrera ---------- */
 /* Referencia regenerada en CORE-05 (12 dic 2026): el mapa por fases consume
    más tiradas por mapa. La de CORE-02 era 6033273d8225…; esta fija la nueva. */
-const CAREER_REF = '7183c72eede4c7d1162751c4dce1a0405c9df36f5154cfeebbbfede866f70686';
+const CAREER_REF = 'a0331ace2712e55600071f2e0a0150eb9a2cc525068480c89d1059e4830b51c1';
 function careerTrace() {
   const out = [];
   const players = [['mid', 'mechanical'], ['pos5', 'smart'], ['carry', 'aggressive'], ['offlane', 'consistent']];

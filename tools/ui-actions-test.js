@@ -45,6 +45,7 @@ const READS = {
   'heroes.portraitUrl': [2, 'texto'], 'heroes.portraitFallback': [2, 'texto'], 'heroes.topThree': [1, 'lectura'], 'heroes.get': [5, 'lectura'],
   'heroes.poolList': [2, 'lectura (HERO-01: ensurePool perezosa, idempotente, igual que la carga; DRAFT-01: opciones de héroe)'],
   'draft.draftAuthority': [1, 'lectura pura (DRAFT-01: capitán o propuesta)'], 'heroes.poolProfile': [1, 'lectura (ídem)'],
+  'performance.axisAverages': [1, 'lectura pura (POS-01: nota y ejes en informes)'], 'performance.scoutProfile': [1, 'lectura pura (POS-01: scouting de posición)'],
   'heroes.metaFor': [1, 'lectura pura (parche derivado de semilla y año)'], 'heroes.scoutReport': [1, 'lectura (ensurePool perezosa)'],
   'player.perceivedPotential': [1, 'lectura'], 'player.scoutingOpinion': [1, 'texto'],
   'world.getTeam': [3, 'lectura'], 'world.rosterQuality': [1, 'lectura'], 'world.hasActiveTeam': [1, 'lectura'],

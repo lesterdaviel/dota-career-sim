@@ -758,6 +758,39 @@ DCS.i18n.register("en", {"tourView":{"kicker":{"next":"Next series","live":"Seri
   });
 })(window.DCS = window.DCS || {});
 </script>
+<script>
+/* POS-01 · evaluación por posición, nota por mapa y MVP (ES/EN). */
+(function (DCS) {
+  'use strict';
+  var PP = {
+    es: {
+      mapLine: 'nota {{s}} · {{dur}} min', mvp: 'MVP',
+      avg: 'Nota por mapa', avgVal: '{{s}} de media · {{mvps}} MVP en {{maps}} mapas', axes: 'Tu posición',
+      scout: 'El rival sabe que destacas en {{best}} y que flojeas en {{worst}}.',
+      axis: {
+        farm: 'Farmeo', scaling: 'Escalado', damage: 'Daño', lane: 'Línea', rotations: 'Rotaciones', tempo: 'Ritmo',
+        initiation: 'Iniciación', space: 'Espacio', pressure: 'Presión', control: 'Control', playmaking: 'Oportunidades',
+        vision: 'Visión', protection: 'Protección', utility: 'Utilidad'
+      }
+    },
+    en: {
+      mapLine: 'score {{s}} · {{dur}} min', mvp: 'MVP',
+      avg: 'Score per map', avgVal: '{{s}} average · {{mvps}} MVP in {{maps}} maps', axes: 'Your position',
+      scout: 'Opponents know you stand out in {{best}} and struggle in {{worst}}.',
+      axis: {
+        farm: 'Farming', scaling: 'Scaling', damage: 'Damage', lane: 'Lane', rotations: 'Rotations', tempo: 'Tempo',
+        initiation: 'Initiation', space: 'Space', pressure: 'Pressure', control: 'Control', playmaking: 'Playmaking',
+        vision: 'Vision', protection: 'Protection', utility: 'Utility'
+      }
+    }
+  };
+  if (!DCS.i18n || !DCS.i18n.catalogs) return;
+  Object.keys(PP).forEach(function (code) {
+    var cat = DCS.i18n.catalogs[code];
+    if (cat) cat.posPerf = PP[code];
+  });
+})(window.DCS = window.DCS || {});
+</script>
 <!-- DCS_I18N_END -->
 <head>
 <meta charset="utf-8">
@@ -8018,9 +8051,17 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     return acc;
   }
 
-  function add(acc, line, win) {
+  /* pe (POS-01, opcional): {s, ax, mvp} → nota media, ejes y MVPs */
+  function add(acc, line, win, pe) {
     acc.maps++;
     if (win) acc.wins++; else acc.losses++;
+    if (pe && typeof pe.s === 'number') {
+      acc.pe = (acc.pe || 0) + pe.s;
+      acc.peN = (acc.peN || 0) + 1;
+      if (pe.mvp) acc.mvps = (acc.mvps || 0) + 1;
+      if (!acc.axS) acc.axS = {};
+      for (var a in pe.ax) acc.axS[a] = (acc.axS[a] || 0) + pe.ax[a];
+    }
     if (!acc.keyMaps) acc.keyMaps = {};
     for (var k in line) {
       if (acc.sums[k] === undefined) acc.sums[k] = 0;
@@ -8036,6 +8077,11 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     if (!a) return b ? clone(b) : null;
     if (!b) return a;
     a.maps += b.maps; a.wins += b.wins; a.losses += b.losses;
+    if (b.peN) {
+      a.pe = (a.pe || 0) + b.pe; a.peN = (a.peN || 0) + b.peN; a.mvps = (a.mvps || 0) + (b.mvps || 0);
+      if (!a.axS) a.axS = {};
+      for (var x in b.axS) a.axS[x] = (a.axS[x] || 0) + b.axS[x];
+    }
     if (!a.keyMaps) a.keyMaps = {};
     for (var k in b.sums) {
       if (a.sums[k] === undefined) a.sums[k] = 0;
@@ -8059,6 +8105,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     var d = out.deaths === undefined ? 0 : out.deaths;
     out.kda = ((out.kills || 0) + (out.assists || 0)) / Math.max(1, d);
     out.winrate = acc.maps ? acc.wins / acc.maps : 0;
+    if (acc.peN) { out.mapScore = acc.pe / acc.peN; out.mvps = acc.mvps || 0; }
     return out;
   }
 
@@ -10167,6 +10214,22 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       if (d.them.bans.length) res.bans = d.them.bans.slice();
       res.dr = { st: [d.us.style, d.them.style], e: Math.round(d.edge * 10) / 10 };
     }
+    /* POS-01: duración del mapa (de sus fases), totales a esa duración,
+       nota por posición y MVP. El rng derivado no toca la serie. */
+    var PF = DCS.engine.performance;
+    if (PF && PF.mapEval) {
+      res.dur = PF.mapDuration(core.phases);
+      PF.scaleLine(res.line, res.dur);
+      var pe = PF.mapEval(p.role, res.line, { dur: res.dur, win: win, oppLevel: oppLevel, teamLevel: teamLevel, hc: res.hc });
+      if (pe) {
+        var sub = new DCS.rng.Rng(rng.seed + '|pe', rng.cursor);
+        var mates = ((team && team.roster) || []).filter(function (m) { return !m.isPlayer && m.role; })
+          .map(function (m) { return { role: m.role, level: m.rating || teamLevel }; });
+        var mv = PF.mapMvp(sub, pe, mates, oppLevel, { dur: res.dur, win: win });
+        pe.mvp = mv.mvp; pe.rank = mv.rank;
+        res.pe = pe;
+      }
+    }
     return res;
   }
 
@@ -10541,13 +10604,180 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     /* muestras cortas tiran hacia la media: 8 mapas no son una temporada */
     if (acc.maps < 25) rating = U.lerp(56, rating, 0.45 + acc.maps / 45);
 
+    /* POS-01: MVPs de la temporada (media esperable ≈ 10 % de los mapas) */
+    if (acc.peN) rating += U.clamp(((acc.mvps || 0) / acc.peN - 0.10) * 12, -1.2, 2.4);
+
     return Math.round(U.clamp(rating, 5, 99));
+  }
+
+  /* ---------- POS-01: evaluación por mapa según la posición ----------
+     Cada posición se juzga en tres ejes propios (reglas configurables).
+     Los totales del mapa (kills, wards, daño…) dependen de la duración:
+     se comparan contra un mapa de DUR_REF minutos, así que una partida
+     de 25 o de 50 minutos no infla ni hunde la nota. Contexto: rival más
+     fuerte suma, resultado pesa poco, héroe incómodo suma un poco.     */
+  var DUR_REF = 38;
+  var TOTAL_KEYS = {
+    kills: 1, deaths: 1, assists: 1, lastHits: 1, heroDamage: 1, towerDamage: 1, netWorth: 1,
+    runes: 1, damageTaken: 1, initiations: 1, objectives: 1, obsWards: 1, sentries: 1,
+    wardsDestroyed: 1, stacks: 1, smokes: 1, supportGold: 1
+  };
+  /* ejes por posición: [estadística, peso]. El listón NO es fijo: cada
+     dato se mide contra lo esperable para esa posición y ese resultado
+     (centro y dispersión de su statModel a nivel 55, ±AX_Z desviaciones),
+     así un pos 5 y un carry compiten de igual a igual por el MVP. */
+  function ax(id, keys) { return { id: id, keys: keys }; }
+  var AX_Z = 2, LOWER_BETTER = { deaths: 1 };
+  var AXES = {
+    carry: [
+      ax('farm', [['gpm', 0.40], ['lastHits', 0.35], ['netWorth', 0.25]]),
+      ax('scaling', [['towerDamage', 0.40], ['xpm', 0.30], ['deaths', 0.30]]),
+      ax('damage', [['heroDamage', 0.50], ['kda', 0.30], ['killPart', 0.20]])
+    ],
+    mid: [
+      ax('lane', [['laneAdv', 0.60], ['earlyImpact', 0.40]]),
+      ax('rotations', [['runes', 0.35], ['killPart', 0.40], ['assists', 0.25]]),
+      ax('tempo', [['xpm', 0.35], ['kills', 0.30], ['heroDamage', 0.35]])
+    ],
+    offlane: [
+      ax('initiation', [['initiations', 0.60], ['teamfightPart', 0.40]]),
+      ax('space', [['damageTaken', 0.45], ['deaths', 0.25], ['xpm', 0.30]]),
+      ax('pressure', [['objectives', 0.45], ['heroDamage', 0.35], ['killPart', 0.20]])
+    ],
+    pos4: [
+      ax('rotations', [['smokes', 0.40], ['runes', 0.30], ['killPart', 0.30]]),
+      ax('control', [['teamfightPart', 0.45], ['wardsDestroyed', 0.30], ['assists', 0.25]]),
+      ax('playmaking', [['earlyImpact', 0.45], ['kills', 0.30], ['heroDamage', 0.25]])
+    ],
+    pos5: [
+      ax('vision', [['obsWards', 0.45], ['sentries', 0.30], ['wardsDestroyed', 0.25]]),
+      ax('protection', [['deaths', 0.35], ['supportGold', 0.35], ['teamfightPart', 0.30]]),
+      ax('utility', [['assists', 0.45], ['stacks', 0.30], ['smokes', 0.25]])
+    ]
+  };
+  /** centro y dispersión esperables de un dato (nivel 55, según resultado) */
+  function expected(model, key, win) {
+    var sg = win == null ? 0 : (win ? 1 : -1);
+    if (key === 'kda') {
+      var kk = expected(model, 'kills', win), aa = expected(model, 'assists', win), dd = expected(model, 'deaths', win);
+      var c = (kk.c + aa.c) / Math.max(1, dd.c);
+      return { c: c, sd: c * 0.3 };
+    }
+    var m = model[key];
+    return m ? { c: m.base + (m.win || 0) * sg, sd: Math.abs(m.sd) } : null;
+  }
+  var CTX_W = { rivalPer: 1 / 50, rivalMin: -0.05, rivalMax: 0.08, win: 0.03, loss: -0.02, heroPer: 1 / 600, heroMin: -0.03, heroMax: 0.04 };
+
+  /** duración en minutos a partir de las fases del mapa (sin tiradas):
+      dominio claro = mapa corto; igualado, tardío o con remontada = largo */
+  function mapDuration(phases) {
+    if (!phases || !phases.lead) return DUR_REF;
+    var L = Math.abs(phases.lead[phases.lead.length - 1]), d = 42 - 3.2 * Math.min(L, 4);
+    (phases.styles || []).forEach(function (s) { d += s === 'late' ? 2.5 : (s === 'early' ? -2.5 : 0); });
+    if (phases.comeback) d += 4;
+    return Math.round(U.clamp(d, 22, 62));
+  }
+  /** escala los totales de una línea a la duración real (muta y devuelve) */
+  function scaleLine(line, dur) {
+    var f = (dur || DUR_REF) / DUR_REF;
+    for (var key in line) if (TOTAL_KEYS[key]) line[key] *= f;
+    return line;
+  }
+  /** nota 1-99 del mapa + ejes 0-100. ctx {dur, win, oppLevel, teamLevel, hc} */
+  function mapEval(role, line, ctx) {
+    var axes = AXES[role];
+    if (!axes || !line) return null;
+    ctx = ctx || {};
+    var f = (ctx.dur || DUR_REF) / DUR_REF, out = {}, raw = 0;
+    var v = function (key) {
+      if (key === 'kda') return ((line.kills || 0) + (line.assists || 0)) / Math.max(1, line.deaths || 0);
+      var x = line[key];
+      return x === undefined ? undefined : (TOTAL_KEYS[key] ? x / f : x);
+    };
+    var model = DCS.data.ROLES[role].statModel;
+    axes.forEach(function (a) {
+      var s = 0, w = 0;
+      a.keys.forEach(function (c) {
+        var x = v(c[0]), e = expected(model, c[0], ctx.win);
+        if (x === undefined || !e) return;
+        var lo = e.c - AX_Z * e.sd, hi = e.c + AX_Z * e.sd;
+        s += c[1] * (LOWER_BETTER[c[0]] ? U.norm(x, hi, lo) : U.norm(x, lo, hi)); w += c[1];
+      });
+      s = w ? s / w : 0.5;
+      out[a.id] = Math.round(s * 100);
+      raw += s / axes.length;
+    });
+    var adj = 0;
+    if (typeof ctx.oppLevel === 'number' && typeof ctx.teamLevel === 'number') {
+      adj += U.clamp((ctx.oppLevel - ctx.teamLevel) * CTX_W.rivalPer, CTX_W.rivalMin, CTX_W.rivalMax);
+    }
+    if (ctx.win != null) adj += ctx.win ? CTX_W.win : CTX_W.loss;
+    if (typeof ctx.hc === 'number') adj += U.clamp((55 - ctx.hc) * CTX_W.heroPer, CTX_W.heroMin, CTX_W.heroMax);
+    return { s: Math.round(U.clamp(18 + (raw + adj) * 78, 1, 99)), ax: out };
+  }
+  /**
+   * MVP del mapa entre los 10 jugadores (solo el equipo ganador opta).
+   * Las líneas del resto salen del mismo generador (statLineFor) con un
+   * rng derivado: no consume tiradas del mapa. Un pos 5 con 2 kills puede
+   * ser MVP si su visión, protección y utilidad son las mejores del mapa.
+   * @returns {mvp:boolean, rank:1..5 dentro de su equipo}
+   */
+  function mapMvp(sub, me, mates, oppLevel, ctx) {
+    var M = DCS.engine.match, best = { s: -1, mine: false }, mine = [me.s];
+    function rival(level, role, win, isMate) {
+      var ln = scaleLine(M.statLineFor({ role: role, cons: 55 }, sub, U.clamp(level + sub.gauss(0, 4), 1, 99), win, {}), ctx.dur);
+      var e = mapEval(role, ln, { dur: ctx.dur, win: win });
+      if (isMate) mine.push(e.s);
+      if (win && e.s > best.s) best = { s: e.s, mine: false };
+    }
+    if (ctx.win && me.s > best.s) best = { s: me.s, mine: true };
+    (mates || []).forEach(function (m) { rival(m.level, m.role, ctx.win, true); });
+    ['carry', 'mid', 'offlane', 'pos4', 'pos5'].forEach(function (r) { rival(oppLevel, r, !ctx.win, false); });
+    /* el protagonista solo pierde el MVP si alguien le supera estrictamente */
+    if (ctx.win && best.s === me.s) best.mine = true;
+    var rank = 1;
+    for (var i = 1; i < mine.length; i++) if (mine[i] > me.s) rank++;
+    return { mvp: !!(ctx.win && best.mine), rank: rank };
+  }
+  /** ejes medios de un acumulador (acc.axS) o null */
+  function axisAverages(acc) {
+    if (!acc || !acc.peN || !acc.axS) return null;
+    var out = {};
+    for (var key in acc.axS) out[key] = Math.round(acc.axS[key] / acc.peN);
+    return out;
+  }
+  /** lo que el scouting ve: mejor y peor eje de su posición en carrera
+      (historial + temporada en curso), desde 15 mapas evaluados */
+  function scoutProfile(state) {
+    var p = state && state.player, axes = p && AXES[p.role];
+    if (!axes || !state.career) return null;
+    var S = DCS.engine.stats, acc = S.merge(S.clone(state.career.acc || S.blank(p.role)), state.season && state.season.acc);
+    if (!acc || (acc.peN || 0) < 15) return null;
+    var av = axisAverages(acc), best = null, worst = null;
+    axes.forEach(function (a) {
+      if (av[a.id] == null) return;
+      if (!best || av[a.id] > av[best]) best = a.id;
+      if (!worst || av[a.id] < av[worst]) worst = a.id;
+    });
+    return best && worst && best !== worst ? { best: best, worst: worst, ax: av } : null;
   }
 
   DCS.engine = DCS.engine || {};
   DCS.engine.performance = {
     rate: rate,
-    tournamentQuality: tournamentQuality
+    tournamentQuality: tournamentQuality,
+    /* POS-01 */
+    DUR_REF: DUR_REF,
+    AXES: AXES,
+    AX_Z: AX_Z,
+    CTX_W: CTX_W,
+    TOTAL_KEYS: TOTAL_KEYS,
+    mapDuration: mapDuration,
+    scaleLine: scaleLine,
+    mapEval: mapEval,
+    mapMvp: mapMvp,
+    axisAverages: axisAverages,
+    scoutProfile: scoutProfile
   };
 })(window.DCS = window.DCS || {});
 
@@ -11202,7 +11432,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         DCS.engine.heroes.record(state, m.heroId, m.win, state.player && state.player.role);
         if (DCS.engine.heroes.learnMap) DCS.engine.heroes.learnMap(state, m.heroId, live.year);
       }
-      DCS.engine.stats.add(live.acc, m.line, m.win);
+      DCS.engine.stats.add(live.acc, m.line, m.win, m.pe);
       if (DCS.engine.player && DCS.engine.player.applyMapMmr) {
         m.mmrDelta = DCS.engine.player.applyMapMmr(state, team, m);
         mmrDeltaTotal += m.mmrDelta;
@@ -11269,7 +11499,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       disappointing: !!bad,
       deltas: delta,
       maps: r.maps.map(function (m) {
-        return { win: m.win, line: m.line, heroId: m.heroId || null };
+        return { win: m.win, line: m.line, heroId: m.heroId || null, dur: m.dur, pe: m.pe };
       })
     };
     live.last.resultType = getMatchResultType(live.last);
@@ -19907,6 +20137,18 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     });
   };
 
+  /* POS-01: nota media por mapa, MVPs y ejes de la posición */
+  S.posPerfKv = function (role, acc) {
+    var PF = DCS.engine.performance, axv = PF && PF.axisAverages(acc);
+    if (!axv) return '';
+    var axTxt = (PF.AXES[role] || []).map(function (a) {
+      return t('posPerf.axis.' + a.id) + ' ' + (axv[a.id] != null ? axv[a.id] : '—');
+    }).join(' · ');
+    return '<div class="kv"><span>' + c.esc(t('posPerf.avg')) + '</span><span>' +
+      c.esc(t('posPerf.avgVal', { s: Math.round(acc.pe / acc.peN), mvps: acc.mvps || 0, maps: acc.peN })) + '</span></div>' +
+      '<div class="kv"><span>' + c.esc(t('posPerf.axes')) + '</span><span>' + c.esc(axTxt) + '</span></div>';
+  };
+
   S.reportReview = function (state, r, o) {
     var fold = !!(o && o.collapsible);
     var rec = r.record;
@@ -19920,6 +20162,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       '<div class="kv"><span>' + t('ui.reputation') + '</span><span>' + Math.round(p.reputation) + ' (' + fmt.signed(r.repDelta) + ')</span></div>' +
       '<div class="kv"><span>' + t('ui.valuation') + '</span><span>' + p.overall + ' (' + fmt.signed(p.overall - r.dev.overallBefore) + ')</span></div>' +
       '<div class="kv"><span>MMR</span><span>' + fmt.mmr(p.mmr) + '</span></div>' +
+      S.posPerfKv(rec.role, rec.acc) +
       '<div class="kv"><span>Salario</span><span>' + fmt.money(rec.earnings.salary) + '</span></div>' +
       '<div class="kv"><span>Premios</span><span class="gold">' + fmt.money(rec.earnings.prize) + '</span></div>' +
       (rec.earnings.bonus ? '<div class="kv"><span>' + t('report.contractBonus') + '</span><span class="good">' +
@@ -20414,6 +20657,9 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       var srHero = HS.get(sr.heroId);
       html += '<p class="dec-scout">' + c.esc(t('heroPool.scout', { label: t('heroPool.profile.' + sr.label).toLowerCase(), hero: srHero ? srHero.localized_name : '—', pct: sr.banPct })) + '</p>';
     }
+    /* POS-01: el rival también lee tu perfil de posición (historial de carrera) */
+    var PFs = DCS.engine.performance, axs = PFs && gs && gs.career ? PFs.scoutProfile(gs) : null;
+    if (axs) html += '<p class="dec-scout">' + c.esc(t('posPerf.scout', { best: t('posPerf.axis.' + axs.best).toLowerCase(), worst: t('posPerf.axis.' + axs.worst).toLowerCase() })) + '</p>';
     /* DRAFT-01: tu héroe (auto o uno de tus 4 más cómodos), tu autoridad y el último draft */
     if (HS && HS.poolList && gs && gs.player) {
       var heroCur = plan.hero != null ? String(plan.hero) : 'auto';
@@ -20554,6 +20800,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         var evs = (m.ev || []).map(function (e) { return c.esc(t(e.k, e.p, e.k)); }).join(' · ');
         return '<li><span class="' + (m.win ? 'good' : 'bad') + '">' +
           c.esc(t('tourView.map', { n: i + 1 })) + ' ' + (m.win ? 'W' : 'L') + '</span>' +
+          (m.pe ? ' · ' + c.esc(t('posPerf.mapLine', { s: m.pe.s, dur: m.dur || '—' })) +
+            (m.pe.mvp ? ' <b class="gold">' + c.esc(t('posPerf.mvp')) + '</b>' : '') : '') +
           (evs ? ' — ' + evs : '') + '</li>';
       }).join('') + '</ol>';
     }
@@ -20708,10 +20956,11 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     var lastCard = '';
     if (last) {
       var acc = DCS.engine.stats.blank(state.player.role);
-      (last.maps || []).forEach(function (m) { DCS.engine.stats.add(acc, m.line, m.win); });
+      (last.maps || []).forEach(function (m) { DCS.engine.stats.add(acc, m.line, m.win, m.pe); });
       var avg = DCS.engine.stats.averages(acc);
       lastCard = '<details class="card tv-detail"><summary><b>' + c.esc(t('tourView.detail.title')) + '</b></summary>' +
         '<div class="kv mt"><span>Mapas</span><span>' + acc.wins + ' ganados · ' + acc.losses + ' perdidos</span></div>' +
+        S.posPerfKv(state.player.role, acc) +
           (acc.maps ? '<div class="mt">' + c.statBars(state.player.role, avg) + '</div>' : '') + '</details>';
     }
 
