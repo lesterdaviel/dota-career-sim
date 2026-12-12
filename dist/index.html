@@ -17680,6 +17680,165 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
 </script>
 <script>
 /* ============================================================
+   MGR-01 · prototipo de modo Manager — reglas puras
+   ------------------------------------------------------------
+   Identidad (state.manager) y carrera (state.mgrCareer) van aparte
+   del mundo compartido (state.world, el mismo motor que Player
+   Career). Sin academia, instalaciones ni personal técnico.
+   ============================================================ */
+(function (DCS) {
+  'use strict';
+  var D = DCS.data;
+  /* Atribuciones: el manager ordena y gestiona; no juega. Las órdenes
+     usan resolveMods con mode 'manager' (TAC-01); el resultado sigue
+     dependiendo de los atributos de los jugadores. */
+  var POWERS = {
+    tacticalOrders: true,    /* draft, Roshan, high ground, ventaja, adaptación */
+    laneFocusOrders: true,   /* línea y foco: ordena, el jugador ejecuta */
+    roster: true,            /* plantilla y contratos de su organización */
+    budget: true,            /* masa salarial dentro del presupuesto */
+    execution: false,        /* no juega mapas */
+    academy: false, facilities: false, staff: false   /* fuera de MGR-01 */
+  };
+  var POWER_LIST = Object.keys(POWERS);
+  function can(p) { return POWERS[p] === true; }
+
+  function budgetOf(team) {
+    var K = DCS.engine.contracts;
+    var cap = K ? K.budgetCap(team, 0) : 0;
+    var payroll = (team.roster || []).reduce(function (a, m) { return a + ((m && m.contract && m.contract.salary) || 0); }, 0);
+    return { perPlayer: cap, total: cap * 5, payroll: payroll, room: cap * 5 - payroll };
+  }
+  /* objetivos: el de la junta (team.expectation, el mismo del motor) y cuadrar la masa salarial */
+  function objectivesOf(team) { return [team.expectation, 'mgr.obj.payroll']; }
+
+  function controllable(team) {
+    return !!team && !!D.REGIONS[team.region] && [1, 2, 3].indexOf(team.tier) >= 0 &&
+      Array.isArray(team.roster) && team.roster.length === 5 &&
+      team.roster.every(function (m) { return m && !m.isPlayer; });
+  }
+
+  function summary(team) {
+    return {
+      id: team.id, name: team.name, region: team.region, tier: team.tier, logo: team.logo || null,
+      quality: team.quality, reputation: team.reputation, resources: team.resources,
+      fictional: !!team.fictional, style: team.style,
+      roster: team.roster.map(function (m) {
+        return { nick: m.nick, role: m.role, rating: m.rating, age: m.age, salary: (m.contract && m.contract.salary) || 0 };
+      }),
+      budget: budgetOf(team), objectives: objectivesOf(team)
+    };
+  }
+
+  function listOrgs(world, region) {
+    return world.teams.filter(function (t) { return (!region || t.region === region) && controllable(t); })
+      .sort(function (a, b) { return a.tier - b.tier || b.quality - a.quality || (a.id < b.id ? -1 : 1); })
+      .map(function (t) { return { id: t.id, name: t.name, tier: t.tier, region: t.region, logo: t.logo || null }; });
+  }
+
+  /* organización ficticia pequeña: ocupa la plaza del Tier 3 más débil de la región
+     (el mundo conserva sus 35 equipos y sus cupos por tier) */
+  function makeFictional(state, region, name) {
+    var W = DCS.engine.world, world = state.world;
+    var pool = world.teams.filter(function (t) { return t.region === region && t.tier === 3; });
+    if (!pool.length) return null;
+    var old = pool.sort(function (a, b) { return a.quality - b.quality || (a.id < b.id ? -1 : 1); })[0];
+    var rng = new DCS.rng.Rng(state.seed + '|mgr-org', 0);
+    var nt = W.makeTeam(rng, world, region, 3, null);
+    if (name) nt.name = name;
+    world.usedOrgs[nt.name] = true;
+    nt.fictional = true;
+    nt.reputation = Math.min(nt.reputation, 15);
+    nt.resources = Math.min(nt.resources, 20);
+    nt.tierHistory[state.year] = 3;
+    world.teams[world.teams.indexOf(old)] = nt;
+    W.ensureNpcContracts(state);
+    return nt;
+  }
+
+  /* sin plaza de Tier 3 en la región (p. ej. NA o CN en el catálogo actual) no hay ficticia */
+  function hasT3Slot(world, region) { return world.teams.some(function (t) { return t.region === region && t.tier === 3; }); }
+
+  /** choice: { teamId } o { fictional: { name, region } }; who: { name, nick, nationality } */
+  function takeControl(state, choice, who) {
+    if (!state || state.mode !== 'manager' || state.mgrCareer) return { ok: false, reason: 'state' };
+    var nick = who && typeof who.nick === 'string' ? who.nick.trim() : '';
+    if (!nick) return { ok: false, reason: 'nick' };
+    var team = null;
+    if (choice && choice.fictional) {
+      var f = choice.fictional, nm = (f.name || '').trim();
+      if (!D.REGIONS[f.region]) return { ok: false, reason: 'region' };
+      if (nm && state.world.teams.some(function (t) { return t.name.toLowerCase() === nm.toLowerCase(); })) return { ok: false, reason: 'name' };
+      if (!hasT3Slot(state.world, f.region)) return { ok: false, reason: 'slot' };
+      team = makeFictional(state, f.region, nm.slice(0, 32));
+    } else if (choice && choice.teamId) {
+      team = DCS.engine.world.getTeam(state, choice.teamId);
+    }
+    if (!controllable(team)) return { ok: false, reason: 'team' };
+    state.manager = { name: ((who.name || '').trim() || nick).slice(0, 40), nick: nick.slice(0, 24), nationality: who.nationality || null };
+    state.mgrCareer = {
+      teamId: team.id, since: state.year, seasons: 0,
+      objectives: objectivesOf(team), budget: budgetOf(team).total,
+      log: [{ year: state.year, k: 'mgr.log.joined', p: { team: team.name } }]
+    };
+    return { ok: true, team: team };
+  }
+
+  function teamOf(state) {
+    return state && state.mgrCareer ? DCS.engine.world.getTeam(state, state.mgrCareer.teamId) : null;
+  }
+
+  DCS.engine.manager = {
+    POWERS: POWERS, POWER_LIST: POWER_LIST, can: can,
+    budgetOf: budgetOf, objectivesOf: objectivesOf, controllable: controllable,
+    summary: summary, listOrgs: listOrgs, takeControl: takeControl, teamOf: teamOf, hasT3Slot: hasT3Slot
+  };
+
+  if (DCS.i18n && DCS.i18n.catalogs) {
+    var MGR_I18N = {
+      es: {
+        mode: 'Modo Manager', proto: 'Prototipo', start: 'Carrera de manager', cont: 'Continuar como manager',
+        homeSub: 'Dirige una organización: plantilla, presupuesto y objetivos. Se guarda aparte de tu carrera de jugador.',
+        createTitle: 'Nueva carrera de manager', createSub: 'Elige una organización existente o funda una pequeña en Tier 3. Empezar reemplaza la carrera de manager guardada, nunca la de jugador.',
+        identity: 'Tu identidad', nick: 'Nick', name: 'Nombre', region: 'Región', orgs: 'Organizaciones',
+        fictional: 'Fundar una organización pequeña', orgName: 'Nombre de la organización', orgNameAuto: 'vacío = nombre generado',
+        fictionalNote: 'Ocupa la plaza del Tier 3 más débil de la región, con recursos y reputación mínimos.',
+        pickOne: 'Elige una organización para ver sus datos.', confirm: 'Tomar el control', back: 'Volver',
+        tier: 'Tier', roster: 'Plantilla', budget: 'Presupuesto', budgetTotal: 'Masa salarial máxima', payroll: 'Salarios actuales',
+        room: 'Margen', objectives: 'Objetivos', powers: 'Atribuciones', resources: 'Recursos', reputation: 'Reputación',
+        hubSub: 'Tu organización. Las temporadas de gestión llegan en los próximos tickets.',
+        since: 'Manager desde {{year}}',
+        err: { nick: 'Necesitas un nick de manager.', team: 'Elige una organización válida.', name: 'Ya existe una organización con ese nombre.', region: 'Región no válida.', slot: 'Esta región no tiene plazas de Tier 3 para una organización nueva.', state: 'No se pudo crear la carrera.' },
+        obj: { payroll: 'Mantener los salarios dentro del presupuesto' },
+        power: { tacticalOrders: 'Órdenes tácticas (draft, Roshan, high ground, ventaja, adaptación)', laneFocusOrders: 'Órdenes de línea y foco (las ejecutan los jugadores)', roster: 'Plantilla y contratos', budget: 'Presupuesto salarial', execution: 'No juega los mapas: el resultado depende de los jugadores', academy: 'Academia (todavía no)', facilities: 'Instalaciones (todavía no)', staff: 'Personal técnico (todavía no)' },
+        log: { joined: 'Asumes el control de {{team}}.' }
+      },
+      en: {
+        mode: 'Manager mode', proto: 'Prototype', start: 'Manager career', cont: 'Continue as manager',
+        homeSub: 'Run an organization: roster, budget and goals. Saved separately from your player career.',
+        createTitle: 'New manager career', createSub: 'Pick an existing organization or found a small Tier 3 one. Starting replaces the saved manager career, never the player one.',
+        identity: 'Your identity', nick: 'Nick', name: 'Name', region: 'Region', orgs: 'Organizations',
+        fictional: 'Found a small organization', orgName: 'Organization name', orgNameAuto: 'empty = generated name',
+        fictionalNote: 'Takes the slot of the weakest Tier 3 team in the region, with minimum resources and reputation.',
+        pickOne: 'Pick an organization to see its details.', confirm: 'Take control', back: 'Back',
+        tier: 'Tier', roster: 'Roster', budget: 'Budget', budgetTotal: 'Max payroll', payroll: 'Current salaries',
+        room: 'Room', objectives: 'Goals', powers: 'Responsibilities', resources: 'Resources', reputation: 'Reputation',
+        hubSub: 'Your organization. Management seasons arrive in upcoming tickets.',
+        since: 'Manager since {{year}}',
+        err: { nick: 'You need a manager nick.', team: 'Pick a valid organization.', name: 'An organization with that name already exists.', region: 'Invalid region.', slot: 'This region has no Tier 3 slot for a new organization.', state: 'Could not create the career.' },
+        obj: { payroll: 'Keep salaries within budget' },
+        power: { tacticalOrders: 'Tactical orders (draft, Roshan, high ground, lead, adaptation)', laneFocusOrders: 'Lane and focus orders (players execute them)', roster: 'Roster and contracts', budget: 'Salary budget', execution: 'Does not play maps: results depend on the players', academy: 'Academy (not yet)', facilities: 'Facilities (not yet)', staff: 'Coaching staff (not yet)' },
+        log: { joined: 'You take control of {{team}}.' }
+      }
+    };
+    ['es', 'en'].forEach(function (code) {
+      if (DCS.i18n.catalogs[code]) DCS.i18n.catalogs[code].mgr = MGR_I18N[code];
+    });
+  }
+})(window.DCS = window.DCS || {});
+</script>
+<script>
+/* ============================================================
    STATE / STORE — creación del estado y persistencia
    ------------------------------------------------------------
    La seed se genera una vez por carrera y viaja con la partida.
@@ -17810,7 +17969,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     if (!json || typeof json !== 'string') return { error: 'empty' };
     var s;
     try { s = JSON.parse(json); } catch (e) { return { error: 'corrupt' }; }
-    if (validate(s, false)) return { error: 'invalid' };
+    if (validate(s, false) || s.mode === 'manager') return { error: 'invalid' };
     if (s.version && s.version > VERSION) return { error: 'newer' };
     try { migrate(s); } catch (e) {
       if (typeof console !== 'undefined' && console.warn) console.warn('[DCS] migración fallida', e);
@@ -17833,8 +17992,55 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     lsSet(BACKUP_KEY, cur);
   }
 
+  /* MGR-01: la carrera de manager vive en su propia ranura; un estado
+     con mode 'manager' nunca se escribe en la de jugador (y viceversa). */
+  var MGR_KEY = 'dcs.manager.v1';
+  var mgrMemory = null;
+  function newManagerState(opts) {
+    opts = opts || {};
+    var seed = opts.seed || DCS.rng.newSeed();
+    var year = typeof opts.year === 'number' ? opts.year : (new Date()).getFullYear();
+    var rng = new DCS.rng.Rng(seed, 0);   /* rng propio: no toca el de la carrera de jugador */
+    var st = { mode: 'manager', version: VERSION, seed: seed, cursor: 0, createdAt: Date.now(), year: year,
+      manager: null, mgrCareer: null, world: DCS.engine.world.createWorld(rng, year) };
+    st.cursor = rng.cursor;
+    return st;   /* borrador: se guarda al tomar el control */
+  }
+  function validateManager(s) {
+    if (!s || typeof s !== 'object' || s.mode !== 'manager') return 'mode';
+    if (!s.world || !Array.isArray(s.world.teams)) return 'world';
+    if (typeof s.year !== 'number' || !isFinite(s.year) || s.seed == null) return 'year';
+    if (!s.manager || typeof s.manager.nick !== 'string') return 'manager';
+    if (!s.mgrCareer || !DCS.engine.manager.teamOf(s)) return 'career';
+    return null;
+  }
+  function saveManager(state) {
+    if (validateManager(state) || silent) return false;
+    state.savedAt = Date.now();
+    var json;
+    try { json = JSON.stringify(state); } catch (e) { lastError = 'serialize'; return false; }
+    mgrMemory = json;
+    lastError = lsSet(MGR_KEY, json);
+    return !lastError;
+  }
+  function loadManager() {
+    var json = lsGet(MGR_KEY) || mgrMemory, s;
+    if (!json) return null;
+    try { s = JSON.parse(json); } catch (e) { return null; }
+    if (s.version && s.version > VERSION) return null;
+    if (validateManager(s)) return null;
+    if (!Array.isArray(s.mgrCareer.log)) s.mgrCareer.log = [];   /* idempotente */
+    return s;
+  }
+  function hasManagerSave() { return !!(lsGet(MGR_KEY) || mgrMemory); }
+  function peekManager() {
+    var s = loadManager(), t = s && DCS.engine.manager.teamOf(s);
+    return s ? { nick: s.manager.nick, year: s.year, team: t.name, tier: t.tier, region: t.region } : null;
+  }
+
   function save(state) {
     if (!state) return false;
+    if (state.mode === 'manager') return saveManager(state);
     DCS.runtime.sync(state);
     if (silent) return false;
     state.savedAt = Date.now();
@@ -18333,6 +18539,13 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     setSilent: function (v) { silent = !!v; },
     newState: newState,
     save: save,
+    MGR_KEY: MGR_KEY,
+    newManagerState: newManagerState,
+    validateManager: validateManager,
+    saveManager: saveManager,
+    loadManager: loadManager,
+    hasManagerSave: hasManagerSave,
+    peekManager: peekManager,
     load: load,
     /* expuesto para tools/teams-test.js (migración de partidas) */
     migrate: migrate,
@@ -18950,6 +19163,49 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       };
       return t(keys[ph] || 'game.next.continue', null, fb[ph] || 'Continuar');
     }
+  };
+
+  /* MGR-01: carrera de manager, independiente de game.state (jugador) */
+  game.manager = {
+    state: null,
+    draft: null,
+    /** borrador con el mundo de la semilla (sin guardar) para elegir organización */
+    newDraft: function (seed) {
+      game.manager.draft = DCS.store.newManagerState({ seed: seed });
+      return game.manager.draft;
+    },
+    orgs: function (region) {
+      var d = game.manager.draft;
+      return d ? DCS.engine.manager.listOrgs(d.world, region) : [];
+    },
+    canFound: function (region) {
+      var d = game.manager.draft;
+      return !!d && DCS.engine.manager.hasT3Slot(d.world, region);
+    },
+    preview: function (teamId) {
+      var d = game.manager.draft, t = d && DCS.engine.world.getTeam(d, teamId);
+      return t && DCS.engine.manager.controllable(t) ? DCS.engine.manager.summary(t) : null;
+    },
+    start: function (choice, who) {
+      var d = game.manager.draft;
+      if (!d) return { ok: false, reason: 'state' };
+      var work = JSON.parse(JSON.stringify(d));   /* un fallo no estropea el borrador */
+      var r = DCS.engine.manager.takeControl(work, choice, who);
+      if (!r.ok) return r;
+      game.manager.state = work;
+      game.manager.draft = null;
+      DCS.store.saveManager(work);
+      return { ok: true, saved: !DCS.store.lastError() };
+    },
+    resume: function () {
+      game.manager.state = DCS.store.loadManager();
+      return game.manager.state;
+    },
+    summary: function () {
+      var t = DCS.engine.manager.teamOf(game.manager.state);
+      return t ? DCS.engine.manager.summary(t) : null;
+    },
+    powers: function () { return DCS.engine.manager.POWER_LIST.map(function (k) { return { k: k, on: DCS.engine.manager.can(k) }; }); }
   };
 
   DCS.game = game;
@@ -20580,6 +20836,12 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       html += c.btn(h2('start'), 'new-career', { variant: 'primary', size: 'lg' });
     }
     html += '</div>';
+    /* MGR-01: modo Manager, con su propia ranura de guardado */
+    var mgrSave = DCS.store.peekManager();
+    html += '<div class="mgr-home"><p class="muted"><b>' + c.esc(t('mgr.mode')) + '</b> · ' + c.esc(t('mgr.proto')) + ' — ' + c.esc(t('mgr.homeSub')) + '</p>' +
+      '<div class="bx-home-actions">' +
+      (mgrSave ? c.btn(c.esc(t('mgr.cont')) + ' · ' + c.esc(mgrSave.team), 'mgr-continue') : '') +
+      c.btn(c.esc(t('mgr.start')), 'mgr-new') + '</div></div>';
     if (issue) {
       var bk = issue.hasBackup ? DCS.store.backupInfo() : null;
       html += '<div class="bx-home-confirm save-recover" role="alert">' +
@@ -20658,6 +20920,68 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   /* ---------------------------------------------------------
      ACERCA DE
      --------------------------------------------------------- */
+  /* MGR-01 · ficha de organización (creación y sede) */
+  function mgrOrgCard(o) {
+    var kv = function (k, v) { return '<div class="kv"><span>' + c.esc(k) + '</span><span>' + v + '</span></div>'; };
+    var reg = D.REGIONS[o.region];
+    var roster = '<ul class="mgr-roster">' + o.roster.map(function (m) {
+      return '<li><b>' + c.esc(D.ROLES[m.role] ? D.ROLES[m.role].short : m.role) + '</b> ' + c.esc(m.nick) +
+        ' <span class="muted">· ' + m.rating + ' · ' + m.age + ' · ' + fmt.money(m.salary) + '</span></li>';
+    }).join('') + '</ul>';
+    var b = o.budget;
+    var body = kv(t('mgr.region'), c.esc(reg ? reg.name : o.region)) + kv(t('mgr.tier'), 'T' + o.tier) +
+      kv(t('mgr.reputation'), o.reputation) + kv(t('mgr.resources'), o.resources) +
+      '<h4>' + c.esc(t('mgr.roster')) + '</h4>' + roster +
+      '<h4>' + c.esc(t('mgr.budget')) + '</h4>' + kv(t('mgr.budgetTotal'), fmt.money(b.total)) + kv(t('mgr.payroll'), fmt.money(b.payroll)) +
+      kv(t('mgr.room'), '<span class="' + (b.room >= 0 ? 'good' : 'bad') + '">' + fmt.money(b.room) + '</span>') +
+      '<h4>' + c.esc(t('mgr.objectives')) + '</h4><ul>' + o.objectives.map(function (k) {
+        return '<li>' + c.esc(k.indexOf('mgr.') === 0 ? t(k) : tPhrase(k)) + '</li>';
+      }).join('') + '</ul>';
+    return c.card({ title: o.name, meta: 'T' + o.tier + (reg ? ' · ' + c.esc(reg.short) : ''), body: body, className: 'mgr-org' });
+  }
+  function mgrPowers() {
+    return c.card({ title: t('mgr.powers'), body: '<ul class="mgr-powers">' + DCS.game.manager.powers().map(function (p) {
+      return '<li class="' + (p.on ? 'good' : 'muted') + '">' + (p.on ? '✓ ' : '— ') + c.esc(t('mgr.power.' + p.k)) + '</li>';
+    }).join('') + '</ul>' });
+  }
+  S.mgrCreate = function (md) {
+    var regs = D.REGION_LIST.map(function (r) {
+      return c.btn(c.esc(D.REGIONS[r].short), 'mgr-region', { value: r, variant: md.region === r ? 'primary' : '' });
+    }).join(' ');
+    var orgs = DCS.game.manager.orgs(md.region).map(function (o) {
+      return c.btn(c.esc(o.name) + ' <span class="muted">T' + o.tier + '</span>', 'mgr-pick', { value: o.id, variant: md.teamId === o.id ? 'primary' : '' });
+    }).join(' ');
+    var fict = md.teamId === '__new' && DCS.game.manager.canFound(md.region);
+    var pv = !fict && md.teamId ? DCS.game.manager.preview(md.teamId) : null;
+    var detail = fict
+      ? c.card({ title: t('mgr.fictional'), body: '<label class="field"><span>' + c.esc(t('mgr.orgName')) + '</span>' +
+          '<input id="m-org" maxlength="32" placeholder="' + c.esc(t('mgr.orgNameAuto')) + '" value="' + c.esc(md.orgName) + '"></label>' +
+          '<p class="muted">' + c.esc(t('mgr.fictionalNote')) + '</p>' })
+      : (pv ? mgrOrgCard(pv) : '<p class="empty">' + c.esc(t('mgr.pickOne')) + '</p>');
+    return '<div class="app"><main class="main mgr-create">' +
+      '<header class="page-head"><div class="kicker">' + c.esc(t('mgr.mode')) + ' · ' + c.esc(t('mgr.proto')) + '</div>' +
+      '<h2>' + c.esc(t('mgr.createTitle')) + '</h2><p class="muted">' + c.esc(t('mgr.createSub')) + '</p></header>' +
+      c.card({ title: t('mgr.identity'), body:
+        '<label class="field"><span>' + c.esc(t('mgr.nick')) + '</span><input id="m-nick" maxlength="24" value="' + c.esc(md.nick) + '"></label>' +
+        '<label class="field"><span>' + c.esc(t('mgr.name')) + '</span><input id="m-name" maxlength="40" value="' + c.esc(md.name) + '"></label>' }) +
+      c.card({ title: t('mgr.orgs'), body: '<p class="mgr-chips">' + regs + '</p><p class="mgr-chips">' + orgs + ' ' +
+        (DCS.game.manager.canFound(md.region) ? c.btn('+ ' + c.esc(t('mgr.fictional')), 'mgr-pick', { value: '__new', variant: fict ? 'primary' : '' }) : '') + '</p>' }) +
+      detail + mgrPowers() +
+      '<div class="row">' + c.btn(c.esc(t('mgr.confirm')), 'mgr-confirm', { variant: 'primary', size: 'lg', disabled: !md.teamId }) + ' ' +
+      c.btn(c.esc(t('mgr.back')), 'mgr-home') + '</div></main></div>';
+  };
+  S.mgrHub = function () {
+    var ms = DCS.game.manager.state, o = DCS.game.manager.summary();
+    var last = ms.mgrCareer.log[ms.mgrCareer.log.length - 1];
+    return '<div class="app"><main class="main mgr-hub">' +
+      '<header class="page-head"><div class="kicker">' + c.esc(t('mgr.mode')) + ' · ' + c.esc(t('mgr.proto')) + '</div>' +
+      '<h2>' + c.esc(ms.manager.nick) + ' · ' + c.esc(o.name) + '</h2>' +
+      '<p class="muted">' + c.esc(t('mgr.since', { year: ms.mgrCareer.since })) + ' — ' + c.esc(t('mgr.hubSub')) + '</p>' +
+      (last ? '<p>' + c.esc(t(last.k, last.p)) + '</p>' : '') + '</header>' +
+      mgrOrgCard(o) + mgrPowers() +
+      '<div class="row">' + c.btn(c.esc(t('mgr.back')), 'mgr-home') + '</div></main></div>';
+  };
+
   S.about = function () {
     var medalSrc = (DCS.assetsInline && DCS.assetsInline['ancestral-i']) ||
       'assets/ranks/ancestral-i.png';
@@ -24233,6 +24557,19 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     draft: null,
     root: null,
 
+    mgrDraft: null,
+    /** borrador del formulario de manager; relee los campos de texto antes de repintar */
+    readMgrDraft: function () {
+      var md = app.mgrDraft || (app.mgrDraft = { region: 'weu', teamId: null, nick: '', name: '', orgName: '' });
+      if (typeof document !== 'undefined') {
+        [['m-nick', 'nick'], ['m-name', 'name'], ['m-org', 'orgName']].forEach(function (f) {
+          var el = document.getElementById(f[0]);
+          if (el) md[f[1]] = el.value;
+        });
+      }
+      return md;
+    },
+
     newDraft: function () {
       return {
         name: '', nick: '', region: 'eeu', regionTouched: false,
@@ -24267,6 +24604,9 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         if (app.view === 'home') html = S.home();
         else if (app.view === 'create') html = S.create(app.draft || (app.draft = app.newDraft()));
         else if (app.view === 'about') html = S.about();
+        else if (app.view === 'mgr-create' && DCS.game.manager.draft) html = S.mgrCreate(app.readMgrDraft());
+        else if (app.view === 'mgr-hub' && DCS.game.manager.state) html = S.mgrHub();
+        else if (app.view === 'mgr-create' || app.view === 'mgr-hub') { app.view = 'home'; html = S.home(); }
         else if (!state) { app.view = 'home'; html = S.home(); }
         else html = app.shell(state);
       } catch (err) {
@@ -24876,6 +25216,35 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
           }
           return;
         }
+
+        /* MGR-01: modo Manager (no toca game.state ni la ranura de jugador) */
+        case 'mgr-new':
+          DCS.game.manager.newDraft();
+          app.mgrDraft = null;
+          app.go('mgr-create');
+          return;
+        case 'mgr-region':
+        case 'mgr-pick': {
+          var mdr = app.readMgrDraft();
+          if (action === 'mgr-region') { mdr.region = value; mdr.teamId = null; } else mdr.teamId = value;
+          app.render();
+          return;
+        }
+        case 'mgr-confirm': {
+          var md = app.readMgrDraft();
+          var choice = md.teamId === '__new' ? { fictional: { name: md.orgName, region: md.region } } : { teamId: md.teamId };
+          var mr = DCS.game.manager.start(choice, { nick: md.nick, name: md.name });
+          if (!mr.ok) { app.toast(DCS.t('mgr.err.' + mr.reason)); return; }
+          app.go('mgr-hub');
+          return;
+        }
+        case 'mgr-continue':
+          if (DCS.game.manager.resume()) app.go('mgr-hub');
+          else app.toast(DCS.t('game.noSave', null, 'No hay ninguna partida guardada.'));
+          return;
+        case 'mgr-home':
+          app.go('home');
+          return;
 
         case 'nav':
           app.go(value); return;
