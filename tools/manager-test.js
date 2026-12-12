@@ -249,5 +249,139 @@ let mgrJson;
   out.push('copia, restaurar y exportar/importar de manager');
 }
 
+/* M9 (MGR-02) · plantilla: fichar, sustituir, liberar e impedir operaciones inválidas, con el mercado y los contratos compartidos */
+{
+  Object.keys(mem).forEach(k => delete mem[k]);
+  const K = DCS.engine.contracts, W = DCS.engine.world;
+  G.manager.newDraft('MGR-9');
+  const pick = G.manager.orgs('weu')[0];
+  ok(G.manager.start({ teamId: pick.id }, who).ok, 'M9: sin carrera');
+  const st = () => G.manager.state, team = () => M.teamOf(st());
+  ok(st().world.freeAgents.length > 0 && st().world.faSeeded, 'M9: mercado inicial vacío');
+  /* vista: cinco posiciones con contrato, héroes y rendimiento */
+  const v0 = G.manager.roster();
+  ok(v0.slots.length === 5 && v0.slots.map(x => x.role).join() === D.ROLE_LIST.join() && v0.slots.every(x => x.m), 'M9: no hay cinco posiciones');
+  v0.slots.forEach(x => {
+    ok(x.m.salary > 0 && x.m.years >= 0 && x.m.heroes.length === 3 && x.m.heroes.every(h => h.name && !/npc_dota/.test(h.name) && h.v >= 5 && h.v <= 95), 'M9: titular sin contrato o héroes ' + x.m.nick);
+    ok(x.m.rating > 0 && x.m.strengths.length === 2, 'M9: titular sin rendimiento ' + x.m.nick);
+  });
+  /* A1 · fichar un agente libre */
+  const fa = G.manager.market('mid').find(x => !x.reason);
+  ok(fa, 'M9: ningún agente libre fichable');
+  const pay0 = v0.budget.payroll, n0 = st().world.freeAgents.length, tr0 = st().world.transfers.length;
+  const r1 = G.manager.sign(fa.id);
+  ok(r1.ok && team().bench.length === 1 && team().bench[0].id === fa.id, 'A1: el fichaje no llega al banquillo');
+  ok(!st().world.freeAgents.some(m => m.id === fa.id) && st().world.freeAgents.length === n0 - 1, 'A1: sigue en el mercado');
+  const c = team().bench[0].contract;
+  ok(c && c.salary === fa.ask && K.validate(c, team(), 0).length === 0 && c.signedYear === st().year, 'A1: contrato compartido inválido ' + JSON.stringify(c));
+  const lastTr = st().world.transfers[st().world.transfers.length - 1];
+  ok(st().world.transfers.length === tr0 + 1 && lastTr.reason === 'freeAgent' && lastTr.teamId === pick.id && lastTr.in === fa.id, 'A1: sin registro en world.transfers');
+  ok(G.manager.roster().budget.payroll === pay0 + fa.ask, 'A1: la masa salarial no incluye el fichaje');
+  ok(JSON.parse(mem[S.MGR_KEY]).world.teams.find(t => t.id === pick.id).bench[0].id === fa.id, 'A1: el fichaje no se guardó');
+  /* A2 · sustituir un titular */
+  const oldMid = team().roster.find(m => m.role === 'mid');
+  const r2 = G.manager.substitute(fa.id);
+  ok(r2.ok && team().roster.find(m => m.role === 'mid').id === fa.id && team().bench[0].id === oldMid.id, 'A2: la sustitución no intercambia titular y suplente');
+  ok(M.validLineup(team()) && M.controllable(team()), 'A2: alineación inválida tras sustituir');
+  /* liberar: solo suplentes; vuelve al mercado compartido sin contrato */
+  ok(G.manager.release(fa.id).reason === 'starter', 'liberar a un titular');
+  const r3 = G.manager.release(oldMid.id);
+  ok(r3.ok && team().bench.length === 0 && st().world.freeAgents.some(m => m.id === oldMid.id && !m.contract && m.region === pick.region), 'la liberación no devuelve al jugador al mercado');
+  ok(st().world.transfers[st().world.transfers.length - 1].reason === 'release', 'liberación sin registro');
+  /* A3 · impedir contrataciones inválidas sin tocar nada */
+  const frozen = () => JSON.stringify(st());
+  const deny = (r, why, msg) => {
+    const before = frozen(), saved = mem[S.MGR_KEY];
+    const out = r();
+    ok(!out.ok && out.reason === why, 'A3: ' + msg + ' → ' + JSON.stringify(out));
+    ok(frozen() === before && mem[S.MGR_KEY] === saved, 'A3: ' + msg + ' modificó o guardó el estado');
+  };
+  deny(() => G.manager.sign(fa.id), 'gone', 'fichar a quien ya no está en el mercado');
+  deny(() => G.manager.sign('no-existe'), 'gone', 'fichar a un jugador inexistente');
+  /* duplicado: un titular de otro club colado en el pool de agentes libres */
+  const rival = st().world.teams.find(t => t.id !== pick.id).roster[0];
+  st().world.freeAgents.push(rival);
+  deny(() => G.manager.sign(rival.id), 'dup', 'fichar a un jugador con club');
+  st().world.freeAgents.pop();
+  /* banquillo lleno */
+  const two = G.manager.market().filter(x => !x.reason).slice(0, 3);
+  ok(G.manager.sign(two[0].id).ok && G.manager.sign(two[1].id).ok, 'A3: no llena el banquillo');
+  deny(() => G.manager.sign(two[2].id), 'bench', 'fichar con el banquillo lleno');
+  /* presupuesto: un suplente con un salario enorme agota la masa salarial */
+  ok(G.manager.release(two[1].id).ok, 'A3: liberar para hacer hueco');
+  const keep = team().bench[0].contract.salary;
+  team().bench[0].contract.salary = M.budgetOf(team()).total;
+  deny(() => G.manager.sign(two[2].id), 'budget', 'fichar sin presupuesto');
+  team().bench[0].contract.salary = keep;
+  /* techo salarial y proyecto (reglas del mercado compartido): un T3 no paga a la estrella */
+  G.manager.newDraft('MGR-9b');
+  const small = G.manager.orgs('sa').filter(o => o.tier === 3).pop();
+  ok(G.manager.start({ teamId: small.id }, who).ok, 'A3: sin carrera T3');
+  const pricey = M.marketFor(st(), null, 999).find(x => x.reason === 'ask');
+  ok(pricey, 'A3: ningún agente por encima del techo salarial de un T3');
+  deny(() => G.manager.sign(pricey.id), 'ask', 'fichar por encima del techo salarial');
+  ok(W.faEligibility(team(), Object.assign({}, st().world.freeAgents[0], { retiring: true })) === 'retiring', 'A3: acepta a quien se retira');
+  /* sustitución inválida: suplente sin puesto en la alineación */
+  const ok3 = G.manager.market().find(x => !x.reason);
+  ok(G.manager.sign(ok3.id).ok, 'A3: no ficha en el T3');
+  team().bench[0].role = 'coach';
+  deny(() => G.manager.substitute(ok3.id), 'role', 'alinear a un suplente sin posición');
+  team().bench[0].role = ok3.role;
+  deny(() => G.manager.substitute('no-existe'), 'gone', 'sustituir con un suplente inexistente');
+  /* A4 · persistir la plantilla */
+  ok(G.manager.substitute(ok3.id).ok, 'A4: sustitución en el T3');
+  const live = team();
+  const loaded = M.teamOf(S.loadManager());
+  ok(JSON.stringify(loaded.roster.map(m => m.id)) === JSON.stringify(live.roster.map(m => m.id)) &&
+    JSON.stringify(loaded.bench.map(m => m.id)) === JSON.stringify(live.bench.map(m => m.id)), 'A4: la plantilla recargada no coincide');
+  ok(JSON.stringify(S.loadManager().world.freeAgents.map(m => m.id)) === JSON.stringify(st().world.freeAgents.map(m => m.id)), 'A4: el mercado recargado no coincide');
+  G.manager.state = null;
+  ok(G.manager.resume() && M.teamOf(G.manager.state).roster.some(m => m.id === ok3.id), 'A4: continuar no recupera la plantilla');
+  ok(S.loadManager().mgrCareer.log.some(e => e.k === 'mgr.log.sub'), 'A4: sin registro de operaciones');
+  /* A5 · la IA sigue gestionando los demás equipos, no el del manager */
+  const ms = G.manager.state, mine = M.teamOf(ms);
+  const ids = JSON.stringify({ r: mine.roster.map(m => m.id), b: mine.bench.map(m => m.id) }), years0 = mine.roster.map(m => m.contract.years);
+  const others = JSON.stringify(ms.world.teams.filter(t => t.id !== mine.id).map(t => t.roster.map(m => m.id + ':' + m.contract.years)));
+  ms.year++;
+  W.npcMarket(ms, new DCS.rng.Rng('MGR-9ai', 0));
+  ok(JSON.stringify({ r: mine.roster.map(m => m.id), b: mine.bench.map(m => m.id) }) === ids, 'A5: la IA tocó la plantilla del manager');
+  /* pasar la temporada sí corre para sus contratos (tiempo, no decisión de la IA) */
+  ok(mine.roster.every((m, i) => years0[i] - m.contract.years <= 1), 'A5: contratos del manager alterados más allá del paso del año');
+  ok(JSON.stringify(ms.world.teams.filter(t => t.id !== mine.id).map(t => t.roster.map(m => m.id + ':' + m.contract.years))) !== others, 'A5: la IA no gestionó a los demás equipos');
+  ok(!ms.world.transfers.some(e => e.year === ms.year && e.teamId === mine.id), 'A5: movimientos de la IA en el club del manager');
+  ok(M.controllable(mine), 'A5: alineación rota tras el mercado IA');
+  ms.year--;
+  out.push('fichar ' + fa.nick + ' (' + fa.ask + '), sustituir, liberar, 7 rechazos sin efecto, plantilla persistida, IA sin tocar el club');
+}
+
+/* M10 (MGR-02) · pantalla de plantilla ES/EN y flujo por acciones */
+{
+  const app = DCS.ui.app, SC = DCS.ui.screens;
+  G.manager.newDraft('MGR-10');
+  ok(G.manager.start({ teamId: G.manager.orgs('eeu')[0].id }, who).ok, 'M10: sin carrera');
+  ['es', 'en'].forEach(lang => {
+    DCS.i18n.setLang(lang, { render: false });
+    const html = SC.mgrHub();
+    const v = G.manager.roster();
+    ok(v.slots.every(x => html.indexOf(x.m.nick) >= 0) && v.slots.every(x => html.indexOf(x.m.heroes[0].name) >= 0), lang + ': la sede no muestra las cinco posiciones con héroes');
+    ok(html.indexOf('data-action="mgr-sign"') >= 0 && html.indexOf('data-action="mgr-mrole"') >= 0 && html.indexOf(DCS.i18n.t('mgr.squad')) >= 0, lang + ': sin mercado o sin plantilla');
+    ok(!/mgr\.|attrs\.|undefined|NaN/.test(html.replace(/data-action="mgr-[a-z]+"/g, '')), lang + ': textos sin traducir o valores vacíos');
+  });
+  DCS.i18n.setLang('es', { render: false });
+  app.root = { innerHTML: '', setAttribute() {}, querySelector() { return null; }, querySelectorAll() { return []; } };
+  global.scrollTo = window.scrollTo = () => {};
+  app.view = 'mgr-hub';
+  app.handle('mgr-mrole', 'pos5');
+  const target = G.manager.market('pos5').find(x => !x.reason);
+  ok(app.root.innerHTML.indexOf(target.nick) >= 0, 'M10: el filtro de posición no muestra el mercado');
+  app.handle('mgr-sign', target.id);
+  ok(app.root.innerHTML.indexOf('data-action="mgr-sub"') >= 0 && M.teamOf(G.manager.state).bench[0].id === target.id, 'M10: fichar desde la pantalla');
+  app.handle('mgr-sub', target.id);
+  ok(M.teamOf(G.manager.state).roster.some(m => m.id === target.id), 'M10: sustituir desde la pantalla');
+  const n = toasts.length;
+  app.handle('mgr-sign', target.id);
+  ok(toasts.length === n + 1 && toasts[n] === DCS.i18n.t('mgr.why.gone'), 'M10: un fichaje inválido no avisa');
+}
+
 console.log('OK: manager — borrador determinista, organizaciones con región, tier, plantilla, presupuesto y objetivos; control de una existente o de una ficticia pequeña sin romper el mundo; ' +
   'identidad y carrera fuera del mundo compartido; jugador y manager se crean y recargan sin interferencia; atribuciones; pantallas ES/EN y flujo: ' + out.join('; '));
