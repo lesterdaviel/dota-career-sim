@@ -211,5 +211,43 @@ let mgrJson;
   document.getElementById = realGet;
 }
 
+/* M8 · copia de seguridad, exportar e importar la carrera de manager */
+{
+  Object.keys(mem).forEach(k => delete mem[k]);
+  G.start({ seed: 'MGR-8P', name: 'P', nick: 'jug', nationality: 'España', region: 'weu', role: 'mid', archetype: 'mechanical' });
+  const pj = mem[S.KEY];
+  G.manager.newDraft('MGR-8a');
+  const a = G.manager.orgs('weu')[0];
+  ok(G.manager.start({ teamId: a.id }, { nick: 'uno' }).ok && G.manager.backupInfo() === null, 'copia sin carrera anterior');
+  const exported = G.manager.exportSave();
+  ok(S.reviveManager(exported).state.mgrCareer.teamId === a.id, 'la exportación no es la carrera');
+  /* una nueva carrera aparta la anterior como copia */
+  G.manager.newDraft('MGR-8b');
+  const b = G.manager.orgs('eeu')[0];
+  ok(G.manager.start({ teamId: b.id }, { nick: 'dos' }).ok, 'segunda carrera');
+  const bk = G.manager.backupInfo();
+  ok(bk && bk.nick === 'uno' && bk.team === a.name, 'la carrera reemplazada no queda como copia ' + JSON.stringify(bk));
+  /* restaurar: vuelve la anterior y la actual pasa a ser la copia */
+  ok(G.manager.restoreBackup().ok && G.manager.state.manager.nick === 'uno' && S.peekManager().nick === 'uno', 'no restaura la copia');
+  ok(G.manager.backupInfo().nick === 'dos', 'restaurar pierde la carrera actual');
+  /* importar: válido entra, el resto no toca nada */
+  ok(G.manager.importSave(exported).ok && S.peekManager().team === a.name, 'no importa una exportación válida');
+  const before = mem[S.MGR_KEY];
+  ['{roto', '', pj, JSON.stringify({ mode: 'manager', world: { teams: [] } })].forEach((j, i) => {
+    const r = G.manager.importSave(j);
+    ok(!r.ok && r.error && mem[S.MGR_KEY] === before, 'importación inválida ' + i + ' aceptada o pisó el guardado');
+  });
+  ok(G.manager.importSave(pj).error === 'invalid', 'acepta una carrera de jugador como manager');
+  const newer = JSON.parse(exported); newer.version = 999;
+  ok(G.manager.importSave(JSON.stringify(newer)).error === 'newer', 'acepta un guardado de una versión futura');
+  ok(mem[S.KEY] === pj, 'copias e importaciones de manager tocaron la carrera de jugador');
+  /* portada: exportar, importar y recuperar copia */
+  DCS.i18n.setLang('es', { render: false });
+  const home = DCS.ui.screens.home();
+  ok(/data-action="mgr-export"/.test(home) && /data-action="mgr-import"/.test(home) && /id="dcs-import-mgr"/.test(home) && /data-action="mgr-restore"/.test(home), 'portada sin herramientas de guardado de manager');
+  ok(!/mgr\.(export|import|restore)/.test(home), 'herramientas sin traducir');
+  out.push('copia, restaurar y exportar/importar de manager');
+}
+
 console.log('OK: manager — borrador determinista, organizaciones con región, tier, plantilla, presupuesto y objetivos; control de una existente o de una ficticia pequeña sin romper el mundo; ' +
   'identidad y carrera fuera del mundo compartido; jugador y manager se crean y recargan sin interferencia; atribuciones; pantallas ES/EN y flujo: ' + out.join('; '));

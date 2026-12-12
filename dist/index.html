@@ -17799,7 +17799,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       es: {
         mode: 'Modo Manager', proto: 'Prototipo', start: 'Carrera de manager', cont: 'Continuar como manager',
         homeSub: 'Dirige una organización: plantilla, presupuesto y objetivos. Se guarda aparte de tu carrera de jugador.',
-        createTitle: 'Nueva carrera de manager', createSub: 'Elige una organización existente o funda una pequeña en Tier 3. Empezar reemplaza la carrera de manager guardada, nunca la de jugador.',
+        createTitle: 'Nueva carrera de manager', createSub: 'Elige una organización existente o funda una pequeña en Tier 3. Empezar aparta la carrera de manager guardada como copia de seguridad y nunca toca la de jugador.',
         identity: 'Tu identidad', nick: 'Nick', name: 'Nombre', region: 'Región', orgs: 'Organizaciones',
         fictional: 'Fundar una organización pequeña', orgName: 'Nombre de la organización', orgNameAuto: 'vacío = nombre generado',
         fictionalNote: 'Ocupa la plaza del Tier 3 más débil de la región, con recursos y reputación mínimos.',
@@ -17808,6 +17808,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         room: 'Margen', objectives: 'Objetivos', powers: 'Atribuciones', resources: 'Recursos', reputation: 'Reputación',
         hubSub: 'Tu organización. Las temporadas de gestión llegan en los próximos tickets.',
         since: 'Manager desde {{year}}',
+        export: 'Exportar carrera de manager', import: 'Importar carrera de manager', restore: 'Recuperar copia de manager: {{nick}} · {{team}}',
         err: { nick: 'Necesitas un nick de manager.', team: 'Elige una organización válida.', name: 'Ya existe una organización con ese nombre.', region: 'Región no válida.', slot: 'Esta región no tiene plazas de Tier 3 para una organización nueva.', state: 'No se pudo crear la carrera.' },
         obj: { payroll: 'Mantener los salarios dentro del presupuesto' },
         power: { tacticalOrders: 'Órdenes tácticas (draft, Roshan, high ground, ventaja, adaptación)', laneFocusOrders: 'Órdenes de línea y foco (las ejecutan los jugadores)', roster: 'Plantilla y contratos', budget: 'Presupuesto salarial', execution: 'No juega los mapas: el resultado depende de los jugadores', academy: 'Academia (todavía no)', facilities: 'Instalaciones (todavía no)', staff: 'Personal técnico (todavía no)' },
@@ -17816,7 +17817,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       en: {
         mode: 'Manager mode', proto: 'Prototype', start: 'Manager career', cont: 'Continue as manager',
         homeSub: 'Run an organization: roster, budget and goals. Saved separately from your player career.',
-        createTitle: 'New manager career', createSub: 'Pick an existing organization or found a small Tier 3 one. Starting replaces the saved manager career, never the player one.',
+        createTitle: 'New manager career', createSub: 'Pick an existing organization or found a small Tier 3 one. Starting keeps the saved manager career as a backup and never touches the player one.',
         identity: 'Your identity', nick: 'Nick', name: 'Name', region: 'Region', orgs: 'Organizations',
         fictional: 'Found a small organization', orgName: 'Organization name', orgNameAuto: 'empty = generated name',
         fictionalNote: 'Takes the slot of the weakest Tier 3 team in the region, with minimum resources and reputation.',
@@ -17825,6 +17826,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         room: 'Room', objectives: 'Goals', powers: 'Responsibilities', resources: 'Resources', reputation: 'Reputation',
         hubSub: 'Your organization. Management seasons arrive in upcoming tickets.',
         since: 'Manager since {{year}}',
+        export: 'Export manager career', import: 'Import manager career', restore: 'Restore manager backup: {{nick}} · {{team}}',
         err: { nick: 'You need a manager nick.', team: 'Pick a valid organization.', name: 'An organization with that name already exists.', region: 'Invalid region.', slot: 'This region has no Tier 3 slot for a new organization.', state: 'Could not create the career.' },
         obj: { payroll: 'Keep salaries within budget' },
         power: { tacticalOrders: 'Tactical orders (draft, Roshan, high ground, lead, adaptation)', laneFocusOrders: 'Lane and focus orders (players execute them)', roster: 'Roster and contracts', budget: 'Salary budget', execution: 'Does not play maps: results depend on the players', academy: 'Academy (not yet)', facilities: 'Facilities (not yet)', staff: 'Coaching staff (not yet)' },
@@ -18023,14 +18025,44 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     lastError = lsSet(MGR_KEY, json);
     return !lastError;
   }
-  function loadManager() {
-    var json = lsGet(MGR_KEY) || mgrMemory, s;
-    if (!json) return null;
-    try { s = JSON.parse(json); } catch (e) { return null; }
-    if (s.version && s.version > VERSION) return null;
-    if (validateManager(s)) return null;
+  /** JSON → { state } de manager válido, o { error } (mismos códigos que revive) */
+  function reviveManager(json) {
+    if (!json || typeof json !== 'string') return { error: 'empty' };
+    var s;
+    try { s = JSON.parse(json); } catch (e) { return { error: 'corrupt' }; }
+    if (!s || typeof s !== 'object' || s.mode !== 'manager') return { error: 'invalid' };
+    if (s.version && s.version > VERSION) return { error: 'newer' };
+    if (validateManager(s)) return { error: 'invalid' };
     if (!Array.isArray(s.mgrCareer.log)) s.mgrCareer.log = [];   /* idempotente */
-    return s;
+    return { state: s };
+  }
+  function loadManager() {
+    return reviveManager(lsGet(MGR_KEY) || mgrMemory).state || null;
+  }
+  /* copia de seguridad: la carrera de manager que se reemplaza (nueva,
+     importada o restaurada) se aparta en .bak en vez de perderse */
+  var MGR_BACKUP_KEY = MGR_KEY + '.bak';
+  function adoptManager(state) {
+    if (validateManager(state)) return { ok: false, error: 'invalid' };
+    var cur = lsGet(MGR_KEY);
+    if (cur && reviveManager(cur).state) lsSet(MGR_BACKUP_KEY, cur);
+    if (!saveManager(state) && !silent && lastError !== 'blocked') return { ok: false, error: lastError || 'write' };
+    return { ok: true, state: state };
+  }
+  function managerBackupInfo() {
+    var s = reviveManager(lsGet(MGR_BACKUP_KEY)).state, t = s && DCS.engine.manager.teamOf(s);
+    return s ? { nick: s.manager.nick, team: t.name, year: s.year } : null;
+  }
+  function restoreManagerBackup() {
+    var r = reviveManager(lsGet(MGR_BACKUP_KEY));
+    return r.state ? adoptManager(r.state) : { ok: false, error: r.error };
+  }
+  function importManagerJson(json) {
+    var r = reviveManager(json);
+    return r.state ? adoptManager(r.state) : { ok: false, error: r.error };
+  }
+  function exportManagerJson(state) {
+    return state ? JSON.stringify(state) : (lsGet(MGR_KEY) || mgrMemory || null);
   }
   function hasManagerSave() { return !!(lsGet(MGR_KEY) || mgrMemory); }
   function peekManager() {
@@ -18546,6 +18578,13 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     loadManager: loadManager,
     hasManagerSave: hasManagerSave,
     peekManager: peekManager,
+    MGR_BACKUP_KEY: MGR_BACKUP_KEY,
+    reviveManager: reviveManager,
+    adoptManager: adoptManager,
+    managerBackupInfo: managerBackupInfo,
+    restoreManagerBackup: restoreManagerBackup,
+    importManagerJson: importManagerJson,
+    exportManagerJson: exportManagerJson,
     load: load,
     /* expuesto para tools/teams-test.js (migración de partidas) */
     migrate: migrate,
@@ -19194,8 +19233,20 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       if (!r.ok) return r;
       game.manager.state = work;
       game.manager.draft = null;
-      DCS.store.saveManager(work);
+      DCS.store.adoptManager(work);   /* la carrera anterior queda como copia */
       return { ok: true, saved: !DCS.store.lastError() };
+    },
+    exportSave: function () { return DCS.store.exportManagerJson(game.manager.state); },
+    importSave: function (json) {
+      var out = DCS.store.importManagerJson(json);
+      if (out.ok) game.manager.state = out.state;
+      return out;
+    },
+    backupInfo: function () { return DCS.store.managerBackupInfo(); },
+    restoreBackup: function () {
+      var out = DCS.store.restoreManagerBackup();
+      if (out.ok) game.manager.state = out.state;
+      return out;
     },
     resume: function () {
       game.manager.state = DCS.store.loadManager();
@@ -20841,7 +20892,14 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     html += '<div class="mgr-home"><p class="muted"><b>' + c.esc(t('mgr.mode')) + '</b> · ' + c.esc(t('mgr.proto')) + ' — ' + c.esc(t('mgr.homeSub')) + '</p>' +
       '<div class="bx-home-actions">' +
       (mgrSave ? c.btn(c.esc(t('mgr.cont')) + ' · ' + c.esc(mgrSave.team), 'mgr-continue') : '') +
-      c.btn(c.esc(t('mgr.start')), 'mgr-new') + '</div></div>';
+      c.btn(c.esc(t('mgr.start')), 'mgr-new') + '</div>' +
+      '<div class="bx-home-foot save-tools">' +
+      (mgrSave ? '<button type="button" class="about-link" data-action="mgr-export">' + c.esc(t('mgr.export')) + '</button>' : '') +
+      '<button type="button" class="about-link" data-action="mgr-import">' + c.esc(t('mgr.import')) + '</button>' +
+      (DCS.game.manager.backupInfo() ? '<button type="button" class="about-link" data-action="mgr-restore">' +
+        c.esc(t('mgr.restore', DCS.game.manager.backupInfo())) + '</button>' : '') +
+      '<input type="file" id="dcs-import-mgr" accept=".json,application/json" hidden>' +
+      '</div></div>';
     if (issue) {
       var bk = issue.hasBackup ? DCS.store.backupInfo() : null;
       html += '<div class="bx-home-confirm save-recover" role="alert">' +
@@ -20979,7 +21037,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       '<p class="muted">' + c.esc(t('mgr.since', { year: ms.mgrCareer.since })) + ' — ' + c.esc(t('mgr.hubSub')) + '</p>' +
       (last ? '<p>' + c.esc(t(last.k, last.p)) + '</p>' : '') + '</header>' +
       mgrOrgCard(o) + mgrPowers() +
-      '<div class="row">' + c.btn(c.esc(t('mgr.back')), 'mgr-home') + '</div></main></div>';
+      '<div class="row">' + c.btn(c.esc(t('mgr.back')), 'mgr-home') + ' ' + c.btn(c.esc(t('mgr.export')), 'mgr-export') + '</div></main></div>';
   };
 
   S.about = function () {
@@ -25245,6 +25303,29 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         case 'mgr-home':
           app.go('home');
           return;
+        case 'mgr-export': {
+          var mj = DCS.game.manager.exportSave();
+          if (!mj) { app.toast(DCS.t('game.noSave', null, 'No hay ninguna partida guardada.')); return; }
+          var mnick = (DCS.game.manager.state && DCS.game.manager.state.manager.nick) || (DCS.store.peekManager() || {}).nick || 'manager';
+          var ma = document.createElement('a');
+          ma.href = URL.createObjectURL(new Blob([mj], { type: 'application/json' }));
+          ma.download = 'dota-career-sim-manager-' + String(mnick).replace(/[^\w-]+/g, '_') + '-' + (new Date()).toISOString().slice(0, 10) + '.json';
+          document.body.appendChild(ma);
+          ma.click();
+          setTimeout(function () { URL.revokeObjectURL(ma.href); ma.remove(); }, 0);
+          return;
+        }
+        case 'mgr-import': {
+          var minp = document.getElementById('dcs-import-mgr');
+          if (minp) { minp.value = ''; minp.click(); }
+          return;
+        }
+        case 'mgr-restore': {
+          var mrs = DCS.game.manager.restoreBackup();
+          if (mrs.ok) app.go('mgr-hub');
+          else app.toast(DCS.t('save.load.' + mrs.error, null, DCS.t('save.load.corrupt')));
+          return;
+        }
 
         case 'nav':
           app.go(value); return;
@@ -25731,6 +25812,18 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       /* FIX-01: importar partida desde un .json exportado */
       document.addEventListener('change', function (e) {
         var inp = e.target;
+        /* MGR-01: importar carrera de manager (la actual queda como copia) */
+        if (inp && inp.id === 'dcs-import-mgr' && inp.files && inp.files[0]) {
+          var mreader = new FileReader();
+          mreader.onload = function () {
+            var mo = DCS.game.manager.importSave(String(mreader.result || ''));
+            if (mo.ok) app.go('mgr-hub');
+            else app.toast(DCS.t('save.load.' + mo.error, null, DCS.t('save.load.corrupt')));
+          };
+          mreader.onerror = function () { app.toast(DCS.t('save.load.corrupt')); };
+          mreader.readAsText(inp.files[0]);
+          return;
+        }
         if (!inp || inp.id !== 'dcs-import-file' || !inp.files || !inp.files[0]) return;
         var file = inp.files[0];
         var reader = new FileReader();
