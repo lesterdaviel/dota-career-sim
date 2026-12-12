@@ -123,7 +123,10 @@ function play(seed, role, years) {
   ROLES.forEach(role => {
     const { s, maps } = play('POS-' + role, role, 3);
     const acc = s.career.acc;
-    ok(s.player.role === role, 'P6: ' + role + ' cambió de posición');
+    /* play() prefiere ofertas de su puesto; si solo llegan de otro, cambiar es
+       legítimo (CORE-04): el scouting se juzga con el puesto actual */
+    const cur = s.player.role;
+    if (cur !== role) out.push(role + '→' + cur + ' (solo ofertas de otro puesto)');
     ok(acc.maps > 0, 'P6: ' + role + ' sin mapas oficiales');
     ok(acc.peN === acc.maps, 'P6: ' + role + ' mapas sin evaluar (' + acc.peN + '/' + acc.maps + ')');
     ok((acc.mvps || 0) <= acc.wins, 'P6: ' + role + ' más MVP que victorias');
@@ -136,7 +139,9 @@ function play(seed, role, years) {
     const h = s.history.filter(x => x.acc && x.acc.maps);
     ok(h.length && h.every(x => x.acc.peN === x.acc.maps && typeof x.rating === 'number'), 'P6: ' + role + ' historial sin evaluación');
     const sp = PF.scoutProfile(s);
-    ok(sp && PF.AXES[role].some(a => a.id === sp.best) && PF.AXES[role].some(a => a.id === sp.worst), 'P6: ' + role + ' scouting sin perfil de su posición');
+    const fits = x => x && PF.AXES[cur].some(a => a.id === x.best) && PF.AXES[cur].some(a => a.id === x.worst);
+    /* recién cambiado de puesto aún no hay mapas suficientes en el nuevo: perfil vacío es correcto */
+    ok(cur === role ? fits(sp) : (!sp || fits(sp)), 'P6: ' + role + ' scouting sin perfil de su posición actual (' + cur + ')');
     /* informes ES/EN con la nota, los MVP y los ejes de la posición */
     ['es', 'en'].forEach(lang => {
       DCS.i18n.setLang(lang, { render: false });
@@ -147,7 +152,7 @@ function play(seed, role, years) {
     DCS.store.setSilent(false); ok(DCS.store.save(s), 'P6: no guarda'); DCS.store.setSilent(true);
     const c = DCS.store.load();
     ok(c && JSON.stringify(c.career.acc) === JSON.stringify(acc), 'P6: ' + role + ' el guardado pierde la evaluación');
-    out.push(role + ' ' + acc.maps + ' mapas, nota ' + (acc.pe / acc.peN).toFixed(1) + ', ' + (acc.mvps || 0) + ' MVP, fuerte en ' + sp.best + ', flojo en ' + sp.worst);
+    out.push(role + ' ' + acc.maps + ' mapas, nota ' + (acc.pe / acc.peN).toFixed(1) + ', ' + (acc.mvps || 0) + ' MVP' + (sp ? ', fuerte en ' + sp.best + ', flojo en ' + sp.worst : ', perfil pendiente en ' + cur));
   });
   const a = play('POS-det', 'pos5', 2).s, b = play('POS-det', 'pos5', 2).s;
   ok(JSON.stringify(a.history) === JSON.stringify(b.history), 'P6: no determinista');

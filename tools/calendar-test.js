@@ -37,10 +37,14 @@ rejects(b => { b.esl_one.id = 'ti'; }, /^ti: id duplicado/);
 rejects(b => { delete b.t1_major.real; }, /^t1_major: sin campo real/);
 rejects(b => { b.t1_elite.real = true; }, /^t1_elite: real sin series/);
 rejects(b => { b.esl_one.real = false; }, /^esl_one: ficticio con series/);
+rejects(b => { b.ti_qual.realOf = 't2_intl'; }, /^ti_qual: real sin series ni realOf válido/);
+rejects(b => { b.ti_qual.real = false; }, /^ti_qual: ficticio con series\/realOf ti/);
 ok(TR.validateTemplates([T.ti, T.ti]).errors.some(e => /id duplicado/.test(e)), 'array con ids repetidos aceptado');
 
 /* A4 real / ficticio */
-const REAL = ['pgl_wallachia', 'blast_slam', 'dreamleague', 'esl_one', 'epl_masters', 'ti'];
+/* ti_qual: real por decisión del usuario (realOf: 'ti', sin series → no cambia el ranking) */
+const REAL = ['pgl_wallachia', 'blast_slam', 'dreamleague', 'esl_one', 'epl_masters', 'ti', 'ti_qual'];
+ok(!T.ti_qual.series && T.ti_qual.realOf === 'ti', 'ti_qual: debe ser real sin series propia');
 Object.keys(T).forEach(id => ok(D.isRealEvent(T[id]) === REAL.includes(id), id + ': isRealEvent incorrecto'));
 (D.COMPETITIONS || []).forEach(c => ok(D.isRealEvent(T[c.templateId]), 'competición ' + c.id + ' no es real'));
 ok(D.isRealEvent(null) === false, 'isRealEvent(null)');
@@ -115,7 +119,7 @@ s0.world.teams.slice(0, 35).forEach(base => {
 /* A3 planes y cierre de temporada sin protagonista */
 const SEEDS = ['CAL-1', 'CAL-2', 'CAL-3', 'CAL-4', 'CAL-5', 'CAL-6'];
 const YEARS = 5;
-let plans = 0, entries = 0, closes = 0, sims = 0;
+let plans = 0, entries = 0, closes = 0, sims = 0, maxWeek = 0;
 const perRegion = {};
 SEEDS.forEach((seed, si) => {
   const s = DCS.store.newState({ seed, name: 'T', nick: 't', nationality: 'España', region: REGIONS[si], role: 'mid', archetype: 'mechanical' });
@@ -132,6 +136,14 @@ SEEDS.forEach((seed, si) => {
       const r = TR.validatePlan(plan);
       ok(r.ok, seed + ' año ' + s.year + ' ' + reg + ' t' + tier + ': ' + r.errors.join('; '));
       ok(plan.length > 0, seed + ' ' + reg + ' t' + tier + ': plan vacío');
+      /* CAL-02: todas las etapas con semanas; cada clasificatoria acaba antes de su evento */
+      ok(plan.every(e => e.week >= 1 && e.weeks >= 1), seed + ' ' + reg + ' t' + tier + ': etapa sin semanas');
+      plan.forEach(e => {
+        if (e.role === 'main') return;
+        const m = plan.find(x => x.gid === e.gid && x.role === 'main');
+        ok(e.week + e.weeks <= m.week, seed + ' ' + reg + ' t' + tier + ': la clasificatoria ' + e.tpl + ' no acaba antes de ' + m.tpl);
+      });
+      maxWeek = Math.max(maxWeek, ...plan.map(e => e.week + e.weeks - 1));
       if (tier === 3) ok(!plan.some(e => e.tpl === 'ti' || e.tpl === 'ti_qual'), 'Tier 3 con TI en el plan');
       plans++; entries += plan.length;
     }));
@@ -161,6 +173,79 @@ SEEDS.forEach((seed, si) => {
   }
 });
 
+/* CAL-02 calendario semanal: solapes y semanas fuera de temporada se rechazan */
+{
+  ok(maxWeek <= TR.SEASON_WEEKS, 'una etapa acaba en la semana ' + maxWeek + ' > ' + TR.SEASON_WEEKS);
+  const s = DCS.store.newState({ seed: 'CAL-WK', name: 'T', nick: 't', nationality: 'España', region: 'weu', role: 'mid', archetype: 'mechanical' });
+  s.player = null; DCS.runtime.bind(s);
+  const base = TR.planSeason(s, new DCS.rng.Rng('CAL-WK', 0), s.world.teams.find(t => t.tier === 1));
+  ok(TR.validatePlan(base).ok && base.length >= 3, 'plan semanal de referencia inválido');
+  const overl = clone(base); overl[2].week = overl[1].week;
+  ok(TR.validatePlan(overl).errors.some(e => /se solapa/.test(e)), 'no detecta el solapamiento');
+  const late = clone(base); late[late.length - 1].week = TR.SEASON_WEEKS;
+  ok(TR.validatePlan(late).errors.some(e => /fuera de la temporada/.test(e)), 'no detecta semanas fuera de la temporada');
+  ok(JSON.stringify(TR.scheduleSeason(clone(base))) === JSON.stringify(base), 'scheduleSeason no es determinista');
+  /* pantalla de temporada: el calendario muestra las semanas (ES/EN) */
+  ['es', 'en'].forEach(lang => {
+    DCS.i18n.setLang(lang, { render: false });
+    const w = DCS.i18n.t('calendar.weeks', { a: 1, b: 2 });
+    ok(w && !/calendar\./.test(w), 'falta calendar.weeks en ' + lang);
+  });
+  DCS.i18n.setLang('es', { render: false });
+}
+
+/* CAL-04 premios y reputación de los equipos IA (con tope, una vez por año, nunca el club del protagonista) */
+let econTeams = 0, econPrize = 0;
+{
+  const s = DCS.store.newState({ seed: 'CAL-ECON', name: 'T', nick: 't', nationality: 'España', region: 'weu', role: 'mid', archetype: 'mechanical' });
+  DCS.runtime.bind(s); DCS.game.state = s;
+  const mine = s.world.teams.find(t => t.tier === 3 && t.region === 'weu');
+  W.joinTeam(s, mine, { years: 2, salary: 1000, signedYear: s.year });
+  W.ensureRanking(s.world, s.year);
+  W.rankSeasonClose(s);
+  ok(!mine.econ, 'el club del protagonista cobra también en la economía IA (doble cobro)');
+  const paid = s.world.teams.filter(t => t.econ && t.econ.y === s.year);
+  ok(paid.length >= s.world.teams.length - 1 && paid.some(t => t.econ.prize > 0), 'los equipos IA no reciben premios');
+  econTeams = paid.length; econPrize = paid.reduce((a, t) => a + t.econ.prize, 0);
+  const champ = paid.slice().sort((a, b) => b.econ.prize - a.econ.prize)[0];
+  const r0 = champ.resources, p0 = champ.reputation;
+  const e = W.econApply(champ, s.year);
+  ok(e && e.applied && e.dRes >= 0 && e.dRes <= W.ECON.resCap + 0.05 && e.dRep >= 0 && e.dRep <= W.ECON.repCap + 0.05, 'econApply fuera de tope ' + JSON.stringify(e));
+  ok(champ.resources >= r0 && champ.reputation >= p0 && champ.resources - r0 <= W.ECON.resCap + 1 && champ.reputation - p0 <= W.ECON.repCap + 1, 'el campeón no mejora o pasa del tope');
+  const r1 = champ.resources, p1 = champ.reputation;
+  ok(W.econApply(champ, s.year) === null && champ.resources === r1 && champ.reputation === p1, 'econApply se aplica dos veces el mismo año');
+  /* un equipo sin resultados no gana nada */
+  const idle = { id: 'x', tier: 3, resources: 40, reputation: 20, econ: { y: s.year, prize: 0, rep: 0, n: 0 } };
+  W.econApply(idle, s.year);
+  ok(idle.resources === 40 && idle.reputation === 20, 'sin premios ni puestos, la economía IA cambia');
+}
+
+/* CAL-03 circuito por tier configurable desde datos */
+const vc = TR.validateCircuit();
+ok(vc.ok, 'circuito real inválido: ' + vc.errors.join('; '));
+function circRejects(mut, why) {
+  const c = clone(D.CIRCUIT); mut(c);
+  const r = TR.validateCircuit(c);
+  ok(!r.ok && r.errors.some(e => e.indexOf(why) >= 0), 'circuito: no detecta «' + why + '» → ' + r.errors.join('; '));
+}
+circRejects(c => c[2].push({ id: 'nope' }), 'inexistente');
+circRejects(c => c[1].push({ id: 't2_qual' }), 'clasificatoria');
+circRejects(c => c[1].push({ id: 't1_league' }), 'repetido');
+circRejects(c => c[3].push({ id: 'ti', gated: true }), 'International');
+circRejects(c => (c[2][1].chance = 1.5), 'chance');
+circRejects(c => (c[3] = []), 'sin etapas');
+{
+  const s = DCS.store.newState({ seed: 'CAL-CIRC', name: 'T', nick: 't', nationality: 'España', region: 'weu', role: 'mid', archetype: 'mechanical' });
+  s.player = null; DCS.runtime.bind(s);
+  const saved = D.CIRCUIT;
+  D.CIRCUIT = { 1: [{ id: 't1_league' }, { id: 'esl_one', gated: true }], 2: [{ id: 't2_league' }], 3: [{ id: 't3_online' }] };
+  const t1 = s.world.teams.find(t => t.tier === 1), t3 = s.world.teams.find(t => t.tier === 3);
+  const p1 = TR.planSeason(s, new DCS.rng.Rng('CAL-CIRC', 0), t1), p3 = TR.planSeason(s, new DCS.rng.Rng('CAL-CIRC', 0), t3);
+  D.CIRCUIT = saved;
+  ok(p1[0].tpl === 't1_league' && p1.filter(e => e.role === 'main').map(e => e.tpl).join() === 't1_league,esl_one' && TR.validatePlan(p1).ok, 'planSeason no obedece al circuito configurado (T1)');
+  ok(p3.length === 1 && p3[0].tpl === 't3_online', 'planSeason no obedece al circuito configurado (T3)');
+}
+
 console.log('Equipos por región (t1/t2/t3): ' + REGIONS.map(r => r + ' ' + ((perRegion[r] && [perRegion[r].t1, perRegion[r].t2, perRegion[r].t3].join('/')) || '0')).join(', '));
 console.log('OK: catálogo válido (' + Object.keys(T).length + ' plantillas, ' + REAL.length + ' reales), ' + plans + ' planes (' + entries + ' etapas) válidos, ' +
-  closes + ' cierres sin doble conteo, ' + sims + ' cuadros IA, ' + sweeps + ' rutas de acceso');
+  closes + ' cierres sin doble conteo, ' + sims + ' cuadros IA, ' + sweeps + ' rutas de acceso, circuito configurable validado (6 corrupciones detectadas, circuito propio aplicado), calendario semanal sin solapes (última semana usada ' + maxWeek + '/' + TR.SEASON_WEEKS + '), economía IA: ' + econTeams + ' clubes cobran ' + econPrize + ' $ en una temporada');
