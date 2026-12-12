@@ -8967,6 +8967,12 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     return best && best.x;
   }
 
+  /* techo de proyecto: quien está muy por encima (calidad + 8) no firma;
+     un Tier 1 atrae a cualquiera que pueda pagar (decisión del usuario) */
+  function projectTop(team, thr) {
+    return team.tier === 1 ? Infinity : Math.max(team.quality, thr) + 8;
+  }
+
   function purgeFreeAgents(world) {
     world.freeAgents = world.freeAgents.filter(function (m) { return !m.retiring && m.age <= 33; })
       .sort(function (a, b) { return npcValue(b) - npcValue(a) || (a.id < b.id ? -1 : 1); })
@@ -8983,7 +8989,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     ensureTransferState(world);
     /* listón: a la altura de su tier; techo: quien está muy por encima
        del proyecto (calidad de la plantilla + 8) no firma por él */
-    var cap = K.budgetCap(team, 0), thr = tierQualityMean(team.tier, team.region) - 6, top = Math.max(team.quality, thr) + 8;
+    var cap = K.budgetCap(team, 0), thr = tierQualityMean(team.tier, team.region) - 6, top = projectTop(team, thr);
     var fits = function (m, region) {
       var v = npcValue(m, team, region);
       return m.role === role && !m.retiring && npcAsk(m) <= cap && v >= thr && v <= top;
@@ -9051,20 +9057,33 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       /* titular claramente por debajo de su tier + agente libre mejor y
          asequible → lo sustituye (uno por club y año; nunca con protagonista) */
       if (team.hasPlayer) return;
-      var worst = -1;
-      team.roster.forEach(function (m, k) {
-        if (m.contract.signedYear === year || npcValue(m, team) >= mean - 10) return;
-        if (worst < 0 || npcValue(m, team) < npcValue(team.roster[worst], team)) worst = k;
-      });
-      if (worst < 0) return;
-      var cur = team.roster[worst];
       /* mismo techo que recruitNpc: quien está muy por encima del proyecto no firma */
-      var top = Math.max(team.quality, mean - 6) + 8;
-      var up = pickBest(world.freeAgents.filter(function (c) {
-        var v = npcValue(c, team, c.region);
-        return c.role === cur.role && npcAsk(c) <= cap && v >= npcValue(cur, team) + 6 && v <= top;
-      }).map(function (c) { return { m: c, region: c.region }; }), team);
+      var top = projectTop(team, mean - 6);
+      var upFor = function (cur) {
+        return pickBest(world.freeAgents.filter(function (c) {
+          var v = npcValue(c, team, c.region);
+          return c.role === cur.role && npcAsk(c) <= cap && v >= npcValue(cur, team) + 6 && v <= top;
+        }).map(function (c) { return { m: c, region: c.region }; }), team);
+      };
+      var worst = -1, up = null;
+      if (team.tier === 1) {
+        /* un Tier 1 mejora el puesto donde más gana, aunque su titular
+           no esté por debajo del tier (atrae a las estrellas libres) */
+        var gain = 0;
+        team.roster.forEach(function (m, k) {
+          if (m.contract.signedYear === year) return;
+          var u = upFor(m), g = u ? npcValue(u.m, team, u.region) - npcValue(m, team) : 0;
+          if (u && g > gain) { gain = g; worst = k; up = u; }
+        });
+      } else {
+        team.roster.forEach(function (m, k) {
+          if (m.contract.signedYear === year || npcValue(m, team) >= mean - 10) return;
+          if (worst < 0 || npcValue(m, team) < npcValue(team.roster[worst], team)) worst = k;
+        });
+        if (worst >= 0) up = upFor(team.roster[worst]);
+      }
       if (!up) return;
+      var cur = team.roster[worst];
       world.freeAgents.splice(world.freeAgents.indexOf(up.m), 1);
       delete up.m.region;
       releaseNpc(state, team, cur, 'release');

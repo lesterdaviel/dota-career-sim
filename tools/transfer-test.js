@@ -175,6 +175,22 @@ function step(a) {
   ok(K.validate({ salary: 1000, years: 4, signedYear: 1 }, team, 0).indexOf('years') >= 0, 'validate no detecta los años');
 }
 
+/* 3b. un Tier 1 atrae a una estrella libre asequible (sin techo de proyecto) */
+{
+  const s = newCareer('XSTAR'); s.player = null; s.season = null;
+  DCS.runtime.bind(s);
+  W.evolveWorld(s, new DCS.rng.Rng('XSTAR', s.year), []); s.year++;
+  const team = s.world.teams.find(t => t.tier === 1 && !t.hasPlayer);
+  team.reputation = 99; team.resources = 99;
+  const cur = team.roster.find(m => m.role === 'offlane');
+  cur.rating = 70; cur.contract = { salary: 20000, years: 3, signedYear: s.year - 1 };
+  const star = { id: 'xStar', nick: 'xStar', name: 'xStar', role: 'offlane', age: 24, rating: 95, potential: 95, region: team.region, isPlayer: false };
+  s.world.freeAgents.push(star);
+  ok(W.npcAsk(star) <= K.budgetCap(team, 0), 'estrella: no es asequible para la prueba');
+  W.evolveWorld(s, new DCS.rng.Rng('XSTAR', s.year), []);
+  ok(team.roster.some(m => m.id === 'xStar') || s.world.teams.some(t => t.tier === 1 && t.roster.some(m => m.id === 'xStar')), 'un Tier 1 no ficha a la estrella libre asequible');
+}
+
 /* 4. club con protagonista: nadie le ficha a nadie con cláusula ni toca al jugador */
 {
   const s = newCareer('XPROT');
