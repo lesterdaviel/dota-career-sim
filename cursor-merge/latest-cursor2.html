@@ -11251,8 +11251,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     });
     plan = Object.assign({}, plan);
     Object.keys(heard).forEach(function (k) { if (!heard[k]) plan[k] = 'auto'; });
-    /* el manager ordena, no ejecuta: la línea y el foco los deciden los jugadores */
-    if (manager) { plan.lane = 'auto'; plan.focus = 'auto'; }
+    /* el manager también ordena línea y foco (decisión del usuario), pero no
+       ejecuta: el resultado sigue dependiendo de los atributos de quien juega (cx.attrs) */
     var maps = (open && open.maps) || [];
     var last = maps.length ? maps[maps.length - 1] : null;
     var adapt = plan.adapt || 'auto';

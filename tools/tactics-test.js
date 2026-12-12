@@ -93,7 +93,7 @@ const out = [];
   out.push('línea presionar mec. 82 ' + pct(wHi / 3000) + ' vs mec. 40 ' + pct(wLo / 3000));
 }
 
-/* A3 · atribuciones: capitán manda, sin capitanía propone, manager ordena pero no ejecuta */
+/* A3 · atribuciones: capitán manda, sin capitanía propone, manager ordena (también línea y foco) pero no ejecuta */
 {
   const plan = P({ roshan: 'contest', lane: 'press', focus: 'obj' });
   let heard = 0;
@@ -109,7 +109,12 @@ const out = [];
   }
   ok(Math.abs(heard / N - DEC.PROPOSAL) < 0.03, 'propuestas seguidas ' + pct(heard / N) + ' ≠ ' + pct(DEC.PROPOSAL));
   const mg = DEC.resolveMods(open0(), plan, 'balanced', new DCS.rng.Rng('TAC-A3m', 0), { role: 'mid', authority: 0, mode: 'manager', attrs: {} });
-  ok(mg.events.some(e => /roshan(Win|Lose)/.test(e.k)) && !mg.events.some(e => /lane|proposal/.test(e.k)) && mg.mods.us === 0, 'manager: orden táctica o ejecución individual mal separadas');
+  ok(mg.events.some(e => /roshan(Win|Lose)/.test(e.k)) && mg.events.some(e => /lane/.test(e.k)) && !mg.events.some(e => /proposal/.test(e.k)) && mg.mods.us === 1.2, 'manager: no ordena táctica, línea o foco');
+  /* ordena, no ejecuta: con la misma orden, la línea sale según la mecánica del jugador */
+  const mgWin = mech => { let w = 0; for (let i = 0; i < 2000; i++) { const r = DEC.resolveMods(open0(), P({ lane: 'press' }), 'balanced', new DCS.rng.Rng('TAC-A3e|' + i, 0), { role: 'mid', authority: 0, mode: 'manager', attrs: { mech, sense: 60 }, comfort: 50 }); w += r.events.some(e => /lanePressWin/.test(e.k)) ? 1 : 0; } return w / 2000; };
+  const mgHi = mgWin(85), mgLo = mgWin(40);
+  ok(mgHi > mgLo + 0.1, 'manager: la ejecución no depende del jugador ' + pct(mgHi) + ' vs ' + pct(mgLo));
+  out.push('manager línea mec 85/40 ' + pct(mgHi) + '/' + pct(mgLo));
   ok(Object.keys(DEC.OPTIONS).every(k => DEC.KIND[k] === 'tactical' || DEC.KIND[k] === 'individual'), 'decisión sin tipo táctico/individual');
   /* el draft ya aplica su autoridad en DRAFT-01: aquí no se filtra otra vez */
   for (let i = 0; i < 200; i++) {
