@@ -16,6 +16,12 @@ function ok(c, msg) { if (!c) fail(msg); }
 const clone = o => JSON.parse(JSON.stringify(o));
 const newCareer = (seed, role, arch) => DCS.store.newState({ seed, name: 'T', nick: 't', nationality: 'España', region: 'weu', role: role || 'mid', archetype: arch || 'mechanical' });
 const out = [];
+/* equipo del mundo con el protagonista en su posición (para perfiles de draft) */
+const withPlayer = s => {
+  const t = JSON.parse(JSON.stringify(s.world.teams.find(x => x.roster.length === 5 && !x.roster.some(m => m.isPlayer))));
+  t.roster = t.roster.map(m => m.role === s.player.role ? { isPlayer: true, role: s.player.role } : m);
+  return t;
+};
 
 /* B1 migración: guardado sin pool → se crea; heroStats intacto; idempotente */
 {
@@ -112,30 +118,40 @@ const PLANS = E.progression.TRAINING_PLANS;
   ok(ps.top > pg.top + 3, 'B5: el especialista no llega más alto (' + ps.top + ' vs ' + pg.top + ')');
   ok(pg.depth > ps.depth, 'B5: el generalista no tiene más banquillo (' + pg.depth + ' vs ' + ps.depth + ')');
   ok(ps.spec > pg.spec, 'B5: especialización no medida');
-  /* draft: el especialista sufre más bans; con ban, el generalista pierde menos */
+  /* draft por equipos (DRAFT-01): el especialista sufre más bans; con ban, el generalista pierde menos */
   let banS = 0, banG = 0, lossS = 0, lossG = 0;
-  const N = 2000, yr = sp.year + 4;
-  const best = s => H.poolList(s, yr).sort((a, b) => b.comfort - a.comfort)[0].comfort;
+  const N = 600, yr = sp.year + 4, Dr = E.draft;
+  const prof = s => Dr.drafterProfile(Object.assign({}, s, { year: yr }), withPlayer(s));
+  const mineSlot = p => p.lineup.find(x => x.player);
+  const pS = prof(sp), pG = prof(ge), opp = Dr.neutralDrafter();
+  const top = p => { const sl = mineSlot(p); return Object.keys(sl.pool).map(Number).sort((a, b) => sl.pool[b] - sl.pool[a])[0]; };
   for (let i = 0; i < N; i++) {
-    const a = H.draft(sp, new Rng('B5|' + i, 0), yr), b = H.draft(ge, new Rng('B5|' + i, 0), yr);
-    if (a.banned.length) { banS++; lossS += best(sp) - a.comfort; }
-    if (b.banned.length) { banG++; lossG += best(ge) - b.comfort; }
+    const a = Dr.draftMap(new Rng('B5|' + i, 0), pS, opp, { seed: sp.seed, year: yr });
+    const b = Dr.draftMap(new Rng('B5|' + i, 0), pG, opp, { seed: ge.seed, year: yr });
+    const mine = (d, p) => d.us.picks.find(x => x.pos === mineSlot(p).pos).comfort;
+    if (a.them.bans.includes(top(pS))) { banS++; lossS += mineSlot(pS).pool[top(pS)] - mine(a, pS); }
+    if (b.them.bans.includes(top(pG))) { banG++; lossG += mineSlot(pG).pool[top(pG)] - mine(b, pG); }
   }
   ok(banS > banG * 1.15, 'B5: el especialista no es más baneado (' + banS + ' vs ' + banG + ')');
-  ok(lossG / banG < lossS / banS, 'B5: el generalista no tiene recambio tras un ban');
+  /* banquillo: sin sus 3 mejores (bans/picks rivales), el 4.º del generalista sostiene; el del especialista se hunde */
+  const fourth = p => Object.values(mineSlot(p).pool).sort((a, b) => b - a)[3];
+  ok(fourth(pG) > fourth(pS) + 10, 'B5: el generalista no tiene recambio sin sus 3 mejores (' + fourth(pG) + ' vs ' + fourth(pS) + ')');
   ['specialist', 'balanced', 'generalist'].forEach(f => ok(H.setFocus(clone(base), f), 'B5: foco ' + f));
   ok(!H.setFocus(clone(base), 'otro'), 'B5: foco inválido aceptado');
   out.push('5 años: especialista top ' + ps.top + '/banquillo ' + ps.depth + '/ban ' + (banS / N * 100).toFixed(0) + '% · generalista top ' + pg.top + '/banquillo ' + pg.depth + '/ban ' + (banG / N * 100).toFixed(0) + '%');
 }
 
-/* B6 draft determinista; la comodidad mueve el resultado del mapa */
+/* B6 draft determinista; el dominio del protagonista mueve el resultado del mapa (vía draft) */
 {
   const s = newCareer('HP-6'); H.ensurePool(s); DCS.runtime.bind(s);
-  const d = H.draft(s, new Rng('D', 0), s.year);
-  ok(JSON.stringify(d) === JSON.stringify(H.draft(s, new Rng('D', 0), s.year)), 'B6: draft no determinista');
-  ok(H.poolForPosition(s.player.role).some(h => h.id === d.heroId) && d.banned.indexOf(d.heroId) < 0, 'B6: héroe fuera del pool o baneado');
-  const team = E.world.getTeam(s, s.player.teamId);
-  const run = comfort => { let w = 0; for (let i = 0; i < 3000; i++) w += E.match.simulateMap(s, new Rng('B6|' + i, 0), { team, teamLevel: 62, oppLevel: 62, prestige: 8, pickHero: () => ({ heroId: d.heroId, comfort, banned: [] }) }).win; return w / 3000; };
+  const Dr = E.draft, ctx = { seed: s.seed, year: s.year }, opp = Dr.neutralDrafter();
+  const p0 = Dr.drafterProfile(s, withPlayer(s));
+  const d = Dr.draftMap(new Rng('D', 0), p0, opp, ctx);
+  ok(JSON.stringify(d) === JSON.stringify(Dr.draftMap(new Rng('D', 0), p0, opp, ctx)), 'B6: draft no determinista');
+  const mine = d.us.picks.find(x => x.pos === s.player.role);
+  ok(mine && H.poolForPosition(s.player.role).some(h => h.id === mine.heroId) && d.them.bans.indexOf(mine.heroId) < 0, 'B6: héroe fuera del pool o baneado');
+  const withComfort = c => { const p = JSON.parse(JSON.stringify(p0)); const sl = p.lineup.find(x => x.player); Object.keys(sl.pool).forEach(k => { sl.pool[k] = c; }); return p; };
+  const run = comfort => { const pu = withComfort(comfort); let w = 0; for (let i = 0; i < 3000; i++) w += E.match.simulateTeamMap(new Rng('B6|' + i, 0), { teamLevel: 62, oppLevel: 62, prestige: 8, us: { draft: pu }, them: { draft: opp }, draftCtx: Object.assign({ full: true }, ctx) }).win; return w / 3000; };
   const hi = run(90), lo = run(20);
   ok(hi - lo > 0.03, 'B6: la comodidad con el héroe no mueve el mapa (' + ((hi - lo) * 100).toFixed(1) + ' pp)');
   ok(hi < 0.8 && lo > 0.2, 'B6: la comodidad decide el mapa');

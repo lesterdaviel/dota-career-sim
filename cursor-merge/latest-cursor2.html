@@ -725,6 +725,10 @@ DCS.i18n.register("en", {"tourView":{"kicker":{"next":"Next series","live":"Seri
       },
       focusLocked: 'El foco solo se cambia entre temporadas, como el plan.',
       scout: 'El rival te scoutea como {{label}}: tu {{hero}} tiene un {{pct}} % de riesgo de ban.',
+      pick: 'Tu héroe', pickAuto: 'Auto',
+      captain: 'Eres el capitán: tu dirección de draft (temprano/tardío) manda en la composición.',
+      suggest: 'No eres el capitán: tu dirección de draft solo pesa como propuesta; tu héroe sí lo eliges tú si no lo banean.',
+      last: 'Draft del mapa {{n}}: {{hero}} · tu {{us}} contra su {{them}} · ventaja de draft {{edge}}',
       note: 'Aprendes con partidas oficiales y con las horas de ranked, scrims y héroes del plan. Un año sin jugar un héroe le resta un poco de dominio, nunca más del 40 % de tu máximo. El parche cambia lo fuerte que está cada héroe, no lo que sabes.'
     },
     en: {
@@ -740,6 +744,10 @@ DCS.i18n.register("en", {"tourView":{"kicker":{"next":"Next series","live":"Seri
       },
       focusLocked: 'The focus can only be changed between seasons, like the plan.',
       scout: 'Opponents scout you as a {{label}} player: your {{hero}} has a {{pct}}% ban risk.',
+      pick: 'Your hero', pickAuto: 'Auto',
+      captain: 'You are the captain: your draft direction (early/late) shapes the composition.',
+      suggest: 'You are not the captain: your draft direction only counts as a suggestion; you still pick your own hero unless it is banned.',
+      last: 'Map {{n}} draft: {{hero}} · your {{us}} vs their {{them}} · draft edge {{edge}}',
       note: 'You learn from official matches and from the ranked, scrims and hero hours in your plan. A year without playing a hero costs a little mastery, never more than 40% of your peak. The patch changes how strong each hero is, not what you know.'
     }
   };
@@ -9098,6 +9106,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       lvl[t.id] = lineupStrength(t.roster.filter(function (m) { return !m.isPlayer; })
         .map(function (m) { return m.rating; }), t);
       side[t.id] = teamSide({ year: state.year, seed: state.seed }, t); /* sin state.player: el roster de la IA */
+      /* DRAFT-01: perfil de draft (recursos, identidad, lectura) del roster de la IA */
+      if (DCS.engine.draft) side[t.id].draft = DCS.engine.draft.drafterProfile({ year: state.year, seed: state.seed }, t);
       return (row[t.id] = { id: t.id, seriesW: 0, seriesL: 0, mapW: 0, mapL: 0, h2h: {}, seed: n - i });
     });
     /* CORE-05: fatiga del evento = series ya jugadas (el bracket inferior pesa) */
@@ -9107,7 +9117,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     }
     function play(a, b, fmt) {
       return M.simulateTeamSeries(rng, { teamLevel: lvl[a], oppLevel: lvl[b], format: fmt, prestige: tpl.prestige,
-        us: sideNow(a), them: sideNow(b) });
+        us: sideNow(a), them: sideNow(b), draftCtx: { seed: state.seed, year: state.year, full: false } });
     }
     function group(a, b) {
       var r = play(a.id, b.id, tpl.format);
@@ -9468,12 +9478,19 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
 
   function hpRound(x) { return Math.round(x * 10) / 10; }
 
+  /* memo: el draft consulta el tier miles de veces por mapa */
+  var META_MEMO = { key: null, val: null };
   function metaFor(seed, year) {
+    var key = String(seed) + '|' + year;
+    if (META_MEMO.key === key) return META_MEMO.val;
+    var memo = {};
     var tier = function (id) {
+      if (memo[id] !== undefined) return memo[id];
       var h = (DCS.rng.hashString(String(seed) + '|META|' + year + '|' + id) >>> 0) % 100;
-      return h < 14 ? 1 : (h >= 86 ? -1 : 0);
+      return (memo[id] = h < 14 ? 1 : (h >= 86 ? -1 : 0));
     };
-    return { version: '7.' + (year - BASE_YEAR), year: year, tier: tier };
+    META_MEMO = { key: key, val: { version: '7.' + (year - BASE_YEAR), year: year, tier: tier } };
+    return META_MEMO.val;
   }
 
   function learnMul(p) {
@@ -9553,25 +9570,6 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     return { top: hpRound(top), depth: depth, spec: Math.round(spec * 100) / 100, label: label, focus: focusOf(state) };
   }
 
-  /* El rival lee al especialista: el ban de su firma es más probable. */
-  function banChance(spec) { return Math.min(0.5, 0.10 + 0.35 * spec); }
-
-  /** Draft de un mapa (rng propio, 3 tiradas siempre). */
-  function draft(state, rng, year) {
-    var list = poolList(state, year), prof = profile(state, year);
-    if (!list.length) return null;
-    var byComfort = list.slice().sort(function (a, b) { return b.comfort - a.comfort || a.id - b.id; });
-    var pb = banChance(prof.spec), banned = [];
-    if (rng.chance(pb)) banned.push(byComfort[0].id);
-    if (rng.chance(pb * 0.5)) banned.push(byComfort[banned.length].id);
-    var avail = byComfort.filter(function (x) { return banned.indexOf(x.id) < 0; }).slice(0, 4);
-    /* no siempre se juega el mejor: el draft del equipo manda */
-    var w = avail.map(function (x) { return Math.max(1, x.comfort) * Math.max(1, x.comfort); });
-    var tot = w.reduce(function (s, x) { return s + x; }, 0), roll = rng.float() * tot, k = 0;
-    while (k < avail.length - 1 && roll >= w[k]) { roll -= w[k]; k++; }
-    return { heroId: avail[k].id, comfort: Math.max(0, Math.min(108, avail[k].comfort)), banned: banned };
-  }
-
   /** Mapa oficial jugado con un héroe. */
   function learnMap(state, heroId, year) {
     var hp = ensurePool(state);
@@ -9623,20 +9621,372 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     return true;
   }
 
-  /** Lo que el scouting rival ve del jugador. */
+  /** Lo que el scouting rival ve del jugador (el % sale del draft real, DRAFT-01). */
   function scoutReport(state, year) {
-    var prof = profile(state, year);
-    if (!prof) return null;
-    var best = poolList(state, year).sort(function (a, b) { return b.comfort - a.comfort || a.id - b.id; })[0];
-    return { label: prof.label, heroId: best.id, banPct: Math.round(banChance(prof.spec) * 100) };
+    var prof = profile(state, year), team = state.player && DCS.engine.world && DCS.engine.world.getTeam(state, state.player.teamId);
+    if (!prof || !team) return null;
+    var r = scoutReportDraft(state, team, year != null ? year : state.year);
+    return r ? { label: prof.label, heroId: r.heroId, banPct: r.banPct } : null;
   }
 
   /* NPC: tres firmas estables por id; encaje con el parche −1..+1 */
+  function npcSignatures(m) {
+    var pool = poolForPosition(m.role).slice(), r = new DCS.rng.Rng('npc|' + m.id + '|SIG', 0), out = [];
+    for (var i = 0; i < 3 && pool.length; i++) out.push(pool.splice(r.int(0, pool.length - 1), 1)[0].id);
+    return out;
+  }
   function npcMetaFit(m, seed, year) {
     if (!m || m.isPlayer) return 0;
-    var pool = poolForPosition(m.role).slice(), r = new DCS.rng.Rng('npc|' + m.id + '|SIG', 0), meta = metaFor(seed, year), s = 0;
-    for (var i = 0; i < 3 && pool.length; i++) s += meta.tier(pool.splice(r.int(0, pool.length - 1), 1)[0].id);
+    var meta = metaFor(seed, year), s = 0;
+    npcSignatures(m).forEach(function (id) { s += meta.tier(id); });
     return s / 3;
+  }
+
+  /* ============================================================
+     DRAFT-01 · Draft por equipos (bans, picks por posición,
+     sinergias, counters, meta, composición y adaptación al rival)
+     ------------------------------------------------------------
+     Sin datos inventados ni popularidad: los rasgos de cada héroe
+     salen SOLO de sus etiquetas de rol del catálogo (Carry, Nuker…)
+     mediante DRAFT_RULES, que es configurable. El meta es el parche
+     simulado de HERO-01. La comodidad sale del hero pool.
+     Perfil de quien draftea (side.draft):
+       { strat 0..1, identity, lineup:[{pos, player?, pool:{id: 0..100}}],
+         direction?, authority 0..1, pref? (héroe pedido por el jugador) }
+     - strat (lectura táctica + liderazgo + recursos) pesa sinergias,
+       counters y bans dirigidos; sin él, más ruido.
+     - identity = estilo del equipo; direction (capitán/manager) la
+       sustituye en proporción a authority.
+     Resultado: picks válidos (5 posiciones del pool de cada una, sin
+     repetir ni baneados), estilo derivado de la composición y una
+     ventaja de draft en puntos de nivel, acotada (DRAFT_RULES.cap).
+     ponytail: el draft completo (adaptado al rival, pick a pick) corre
+     en los mapas del protagonista; IA contra IA usa la composición de
+     temporada de cada equipo + un término de adaptación (coste ~0).
+     Subir a draft completo si el rendimiento lo permite.
+     ============================================================ */
+  var DRAFT_RULES = {
+    /* etiqueta del catálogo → rasgos */
+    traits: {
+      Carry: { late: 1 }, Nuker: { early: 0.6, fight: 0.4 }, Initiator: { fight: 1, early: 0.3 },
+      Disabler: { control: 1 }, Escape: { mobile: 1 }, Pusher: { push: 1, early: 0.4 },
+      Durable: { front: 1 }, Support: { save: 0.6 }
+    },
+    /* sinergia: dos rasgos que se potencian dentro del mismo equipo */
+    synergy: [['fight', 'control', 0.35], ['front', 'late', 0.3], ['push', 'early', 0.3], ['save', 'late', 0.25]],
+    /* counter: rasgo propio que castiga un rasgo rival */
+    counters: [['control', 'mobile', 0.3], ['push', 'late', 0.3], ['front', 'early', 0.25], ['mobile', 'push', 0.2]],
+    /* huecos: una composición sin control o sin primera línea sufre */
+    needs: { control: 1, front: 0.8 },
+    weights: { comfort: 2.2, meta: 0.45, style: 1, synergy: 1, counter: 1, noise: 0.6, pref: 3 },
+    edge: { synergy: 1.2, counter: 1.5, hole: 0.8, comfort: 0.08, meta: 0.4 },
+    cap: 3, bans: 3, topK: 7
+  };
+  var TRAIT_KEYS = ['late', 'early', 'fight', 'control', 'mobile', 'push', 'front', 'save'];
+  var TRAITS = {};
+  function heroTraits(id) {
+    if (TRAITS[id]) return TRAITS[id];
+    var h = BY_ID[id], v = {};
+    TRAIT_KEYS.forEach(function (k) { v[k] = 0; });
+    (h ? h.roles : []).forEach(function (tag) {
+      var t = DRAFT_RULES.traits[tag];
+      if (t) Object.keys(t).forEach(function (k) { v[k] += t[k]; });
+    });
+    return (TRAITS[id] = v);
+  }
+  /* bucles planos: el draft evalúa estas reglas miles de veces por mapa */
+  function sumTraits(ids) {
+    var v = {}, i, k;
+    for (k = 0; k < TRAIT_KEYS.length; k++) v[TRAIT_KEYS[k]] = 0;
+    for (i = 0; i < ids.length; i++) { var t = heroTraits(ids[i]); for (k = 0; k < TRAIT_KEYS.length; k++) v[TRAIT_KEYS[k]] += t[TRAIT_KEYS[k]]; }
+    return v;
+  }
+  function synergyOf(v) {
+    var s = 0, R = DRAFT_RULES.synergy;
+    for (var i = 0; i < R.length; i++) s += Math.min(v[R[i][0]], v[R[i][1]]) * R[i][2];
+    return s;
+  }
+  function counterOf(a, b) {
+    var s = 0, R = DRAFT_RULES.counters;
+    for (var i = 0; i < R.length; i++) s += Math.min(a[R[i][0]], b[R[i][1]]) * R[i][2];
+    return s;
+  }
+  function holesOf(v) {
+    var s = 0, N = DRAFT_RULES.needs;
+    for (var k in N) if (v[k] < 1) s += N[k] * (1 - v[k]);
+    return s;
+  }
+  function styleOf(v) {
+    var d = v.late - v.early;
+    return d > 1 ? 'late' : (d < -1 ? 'early' : 'balanced');
+  }
+  function styleFit(id, style) {
+    var t = heroTraits(id);
+    return style === 'late' ? t.late - t.early * 0.5 : (style === 'early' ? t.early + t.push * 0.5 - t.late * 0.5 : 0);
+  }
+
+  /** Composición válida: 5 posiciones distintas, cada héroe en el pool de su posición, sin repetir ni baneados. */
+  function validateComp(picks, banned, other) {
+    if (!picks || picks.length !== 5) return 'size';
+    var pos = {}, ids = {};
+    for (var i = 0; i < picks.length; i++) {
+      var p = picks[i];
+      if (!POSITION_POOLS[p.pos] || pos[p.pos]) return 'pos:' + p.pos;
+      if (POSITION_POOLS[p.pos].indexOf(p.heroId) < 0) return 'pool:' + p.heroId;
+      if (ids[p.heroId] || (banned && banned.indexOf(p.heroId) >= 0)) return 'dup:' + p.heroId;
+      if (other && other.some(function (q) { return q.heroId === p.heroId; })) return 'both:' + p.heroId;
+      pos[p.pos] = ids[p.heroId] = 1;
+    }
+    return null;
+  }
+
+  var DRAFT_POS = ['carry', 'mid', 'offlane', 'pos4', 'pos5'];
+  /* perfil neutro (rival sin datos): comodidad media en todo su pool */
+  function neutralDrafter(style) {
+    return {
+      strat: 0.5, identity: style || 'balanced', authority: 0,
+      lineup: DRAFT_POS.map(function (pos) { var pool = {}; POSITION_POOLS[pos].forEach(function (id) { if (BY_ID[id]) pool[id] = 40; }); return { pos: pos, pool: pool }; })
+    };
+  }
+  function slotOf(prof, pos) {
+    for (var i = 0; i < prof.lineup.length; i++) if (prof.lineup[i].pos === pos) return prof.lineup[i];
+    return null;
+  }
+  function comfortAt(prof, pos, id) {
+    var s = slotOf(prof, pos);
+    return s && typeof s.pool[id] === 'number' ? s.pool[id] : 20;
+  }
+
+  /**
+   * Draft completo de un mapa. rng: UNA tirada (semilla del ruido).
+   * ctx {seed, year}. Devuelve {us, them, edge}; no muta los perfiles.
+   */
+  function draftMap(rng, U, T, ctx) {
+    var R = DRAFT_RULES, W = R.weights, meta = metaFor(ctx.seed, ctx.year);
+    var noiseSeed = rng.int(0, 1e9);
+    /* ruido determinista por (semilla, a, b, c), hash entero barato en −0,5..0,5 */
+    function noise(a, b, c) {
+      var h = Math.imul(noiseSeed ^ Math.imul(a + 1, 0x9E3779B1) ^ Math.imul(b + 7, 0x85EBCA77) ^ Math.imul(c + 13, 0xC2B2AE3D), 0x27D4EB2F);
+      h ^= h >>> 15; h = Math.imul(h, 0x2C1B3C6D); h ^= h >>> 12;
+      return ((h >>> 0) % 1000) / 1000 - 0.5;
+    }
+    var taken = {}, banned = [];
+    var st = [U, T].map(function (p, i) {
+      var dir = p.direction && p.direction !== 'auto' ? p.direction : null;
+      return { prof: p, side: i, picks: [], bans: [], style: dir && (p.authority || 0) >= 0.5 ? dir : (p.identity || 'balanced'),
+        styleW: dir ? 0.3 + 0.7 * (p.authority || 0) : 1, strat: Math.max(0, Math.min(1, p.strat == null ? 0.5 : p.strat)) };
+    });
+    if (st[0].styleW < 1 && st[0].prof.direction && st[0].style !== st[0].prof.direction) st[0].dirSoft = st[0].prof.direction;
+    if (st[1].styleW < 1 && st[1].prof.direction && st[1].style !== st[1].prof.direction) st[1].dirSoft = st[1].prof.direction;
+    /* candidatos por posición: los topK por comodidad + meta, ordenados UNA vez
+       por perfil (los tomados/baneados se saltan al recorrer) */
+    st.forEach(function (s) {
+      s.slots = {}; s.order = {};
+      s.prof.lineup.forEach(function (sl) { s.slots[sl.pos] = sl; });
+      DRAFT_POS.forEach(function (pos) {
+        var sl = s.slots[pos];
+        s.order[pos] = POSITION_POOLS[pos].filter(function (id) { return BY_ID[id]; }).sort(function (a, b) {
+          return ((sl && sl.pool[b] != null ? sl.pool[b] : 20) + meta.tier(b) * 8) - ((sl && sl.pool[a] != null ? sl.pool[a] : 20) + meta.tier(a) * 8) || a - b;
+        });
+      });
+    });
+    function cands(s, pos) {
+      var slot = s.slots[pos], top = [], ord = s.order[pos];
+      for (var i = 0; i < ord.length && top.length < R.topK; i++) if (!taken[ord[i]] && banned.indexOf(ord[i]) < 0) top.push(ord[i]);
+      var pref = slot && slot.player ? s.prof.pref : null;
+      if (pref != null && top.indexOf(pref) < 0 && ord.indexOf(pref) >= 0 && !taken[pref] && banned.indexOf(pref) < 0) top.push(pref);
+      return top;
+    }
+    /* turno: rasgos propios/rivales y sus puntuaciones se calculan una vez */
+    function turnBase(s, enemy) {
+      var own = sumTraits(s.picks.map(function (p) { return p.heroId; })), en = sumTraits(enemy.picks.map(function (p) { return p.heroId; }));
+      return { own: own, en: en, syn: synergyOf(own), ctr: counterOf(own, en), hol: holesOf(own) };
+    }
+    function value(s, pos, id, tb) {
+      var t = heroTraits(id), withH = {};
+      for (var k = 0; k < TRAIT_KEYS.length; k++) withH[TRAIT_KEYS[k]] = tb.own[TRAIT_KEYS[k]] + t[TRAIT_KEYS[k]];
+      var slot = s.slots[pos], c = slot && slot.pool[id] != null ? slot.pool[id] : 20;
+      var v = c / 100 * W.comfort + meta.tier(id) * W.meta +
+        (styleFit(id, s.style) * s.styleW + (s.dirSoft ? styleFit(id, s.dirSoft) * (1 - s.styleW) : 0)) * W.style +
+        s.strat * ((synergyOf(withH) - tb.syn) * W.synergy + (counterOf(withH, tb.en) - tb.ctr) * W.counter -
+          (holesOf(withH) - tb.hol) * 0.5) +
+        noise(s.side, DRAFT_POS.indexOf(pos), id) * (1 - s.strat) * W.noise;
+      if (slot && slot.player && s.prof.pref === id) v += W.pref;
+      return v;
+    }
+    /* bans: cada equipo quita amenazas del rival (comodidad + parche) y, con
+       más lectura, las que más dependen de un solo héroe (especialistas) */
+    /* pool de cada jugador ordenado por comodidad, una vez por draft */
+    st.forEach(function (s) {
+      s.byComfort = s.prof.lineup.map(function (slot) {
+        return Object.keys(slot.pool).map(Number).sort(function (a, c) { return slot.pool[c] - slot.pool[a] || a - c; });
+      });
+    });
+    function banPhase(s, enemy, n) {
+      for (var b = 0; b < n; b++) {
+        var best = null, bv = -1e9;
+        for (var j = 0; j < enemy.prof.lineup.length; j++) {
+          var slot = enemy.prof.lineup[j], ord = enemy.byComfort[j], top = null, second = null;
+          for (var i = 0; i < ord.length && second === null; i++) {
+            if (taken[ord[i]] || banned.indexOf(ord[i]) >= 0) continue;
+            if (top === null) top = ord[i]; else second = ord[i];
+          }
+          if (top === null) continue;
+          var gap = second !== null ? (slot.pool[top] - slot.pool[second]) / 100 : 0;
+          var v = slot.pool[top] / 100 + meta.tier(top) * 0.15 + s.strat * gap * 1.5 + noise(s.side + 2, 9, top) * (1 - s.strat) * 0.4;
+          if (v > bv) { bv = v; best = top; }
+        }
+        if (best != null) { banned.push(best); s.bans.push(best); }
+      }
+    }
+    var first = noise(4, 4, 4) < 0 ? 0 : 1;
+    banPhase(st[first], st[1 - first], R.bans);
+    banPhase(st[1 - first], st[first], R.bans);
+    /* picks alternos: cada turno, el par (posición, héroe) de más valor */
+    for (var turn = 0; turn < 10; turn++) {
+      var s = st[(turn + first) % 2], enemy = st[1 - s.side], best = null, bv = -1e9, tb = turnBase(s, enemy);
+      DRAFT_POS.forEach(function (pos) {
+        if (s.picks.some(function (p) { return p.pos === pos; })) return;
+        cands(s, pos).forEach(function (id) {
+          var v = value(s, pos, id, tb);
+          if (v > bv || (v === bv && id < best.heroId)) { bv = v; best = { pos: pos, heroId: id }; }
+        });
+      });
+      if (!best) continue;
+      best.comfort = comfortAt(s.prof, best.pos, best.heroId);
+      s.picks.push(best);
+      taken[best.heroId] = 1;
+    }
+    return summarize(st[0], st[1], meta);
+  }
+
+  function compStats(s, meta) {
+    var ids = s.picks.map(function (p) { return p.heroId; }), v = sumTraits(ids);
+    var comfort = s.picks.reduce(function (a, p) { return a + p.comfort; }, 0) / Math.max(1, s.picks.length);
+    var mt = ids.reduce(function (a, id) { return a + meta.tier(id); }, 0);
+    return { picks: s.picks, bans: s.bans, traits: v, style: styleOf(v), synergy: synergyOf(v), holes: holesOf(v), comfort: comfort, meta: mt };
+  }
+  function edgeOf(a, b) {
+    var E = DRAFT_RULES.edge;
+    var e = (a.synergy - b.synergy) * E.synergy + (counterOf(a.traits, b.traits) - counterOf(b.traits, a.traits)) * E.counter +
+      (b.holes - a.holes) * E.hole + (a.comfort - b.comfort) * E.comfort + (a.meta - b.meta) * E.meta;
+    return Math.max(-DRAFT_RULES.cap, Math.min(DRAFT_RULES.cap, e));
+  }
+  function summarize(a, b, meta) {
+    var us = compStats(a, meta), them = compStats(b, meta);
+    return { us: us, them: them, edge: edgeOf(us, them) };
+  }
+
+  /* Composición de temporada (IA contra IA): draft contra un rival neutro
+     con semilla propia; caché por semilla/año, se vacía al cambiar. */
+  var SEASON_CACHE = { key: null, map: {} };
+  function seasonComp(prof, ctx) {
+    /* sin key (perfil construido a mano) no se cachea; con key, la clave
+       incluye plantilla (en prof.key), identidad y lectura */
+    if (!prof.key) return teamComp(prof, ctx);
+    var k = String(ctx.seed) + '|' + ctx.year;
+    if (SEASON_CACHE.key !== k) SEASON_CACHE = { key: k, map: {} };
+    var ck = prof.key + '|' + (prof.identity || '') + '|' + prof.strat;
+    var hit = SEASON_CACHE.map[ck];
+    if (hit) return hit;
+    return (SEASON_CACHE.map[ck] = teamComp(prof, ctx));
+  }
+  /* Composición sin rival (temporada de la IA): por posición, el héroe de
+     más valor entre sus topK (comodidad, parche, identidad y, según la
+     lectura, sinergia y huecos). Sin bans ni counters: no hay rival. */
+  function teamComp(prof, ctx) {
+    var R = DRAFT_RULES, W = R.weights, meta = metaFor(ctx.seed, ctx.year), strat = prof.strat == null ? 0.5 : prof.strat;
+    var style = prof.identity || 'balanced', picks = [], used = {};
+    DRAFT_POS.forEach(function (pos) {
+      var slot = slotOf(prof, pos), own = sumTraits(picks.map(function (p) { return p.heroId; }));
+      var syn0 = synergyOf(own), hol0 = holesOf(own);
+      var ids = POSITION_POOLS[pos].filter(function (id) { return BY_ID[id] && !used[id]; }).sort(function (a, b) {
+        return ((slot && slot.pool[b] != null ? slot.pool[b] : 20) + meta.tier(b) * 8) - ((slot && slot.pool[a] != null ? slot.pool[a] : 20) + meta.tier(a) * 8) || a - b;
+      }).slice(0, R.topK);
+      var best = null, bv = -1e9;
+      ids.forEach(function (id) {
+        var withH = sumTraits(picks.map(function (p) { return p.heroId; }).concat([id]));
+        var c = slot && slot.pool[id] != null ? slot.pool[id] : 20;
+        var v = c / 100 * W.comfort + meta.tier(id) * W.meta + styleFit(id, style) * W.style +
+          strat * ((synergyOf(withH) - syn0) * W.synergy - (holesOf(withH) - hol0) * 0.5);
+        if (v > bv) { bv = v; best = { pos: pos, heroId: id, comfort: c }; }
+      });
+      if (best) { picks.push(best); used[best.heroId] = 1; }
+    });
+    return compStats({ picks: picks, bans: [] }, meta);
+  }
+  /** IA contra IA: composiciones de temporada; quien lee mejor recupera parte del counter en contra. */
+  function quickDraft(U, T, ctx) {
+    var a = seasonComp(U, ctx), b = seasonComp(T, ctx);
+    var ctr = counterOf(a.traits, b.traits) - counterOf(b.traits, a.traits);
+    /* adaptación: quien sufre el counter recupera una parte según su lectura */
+    var sU = U.strat == null ? 0.5 : U.strat, sT = T.strat == null ? 0.5 : T.strat;
+    var adapt = -ctr * (ctr < 0 ? sU : sT) * 0.5 * DRAFT_RULES.edge.counter;
+    return { us: a, them: b, edge: Math.max(-DRAFT_RULES.cap, Math.min(DRAFT_RULES.cap, edgeOf(a, b) + adapt)), quick: true };
+  }
+
+  /* Autoridad del protagonista sobre el draft del equipo: el capitán
+     (mejor liderazgo de la plantilla) lo dirige; si no, solo propone. */
+  function draftAuthority(state, team) {
+    var p = state && state.player;
+    if (!p || !p.attrs || !team) return 0;
+    var best = 0;
+    (team.roster || []).forEach(function (m) { if (!m.isPlayer && m.attrs) best = Math.max(best, m.attrs.lead || 0); });
+    return (p.attrs.lead || 0) >= best ? 1 : 0.35;
+  }
+
+  /** Perfil de draft de un equipo (IA o el del protagonista). */
+  function drafterProfile(state, team) {
+    if (!team || !team.roster) return null;
+    var hp = state && state.player && state.career && state.career.heroPool;
+    var sig = state && state.career && Array.isArray(state.career.preferredHeroIds) ? state.career.preferredHeroIds : [];
+    var lead = 0, sense = 0, n = 0;
+    var lineup = team.roster.map(function (m) {
+      var pos = m.isPlayer ? (state.player && state.player.role) : m.role, pool = {};
+      if (!POSITION_POOLS[pos]) return null;
+      if (m.isPlayer) {
+        POSITION_POOLS[pos].forEach(function (id) {
+          if (!BY_ID[id]) return;
+          var e = hp && hp.h && hp.h[id];
+          pool[id] = Math.round((e ? e.xp : 20) + (sig.indexOf(id) >= 0 ? SIGNATURE_BONUS : 0));
+        });
+        if (state.player.attrs) { lead += state.player.attrs.lead || 0; sense += state.player.attrs.sense || 0; n++; }
+        return { pos: pos, player: true, pool: pool };
+      }
+      var sigs = npcSignatures(m), base = ((m.attrs && m.attrs.pool) || m.rating || 50) * 0.55;
+      var hm = DCS.rng.hashString('npc|' + m.id + '|H') | 0;
+      POSITION_POOLS[pos].forEach(function (id) {
+        if (!BY_ID[id]) return;
+        var x = Math.imul(hm ^ Math.imul(id + 1, 0x9E3779B1), 0x85EBCA77); x ^= x >>> 13;
+        var j = ((x >>> 0) % 100) / 100 - 0.5;
+        pool[id] = Math.round(Math.max(5, Math.min(95, base + (sigs.indexOf(id) >= 0 ? 22 : 0) + j * 16)));
+      });
+      if (m.attrs) { lead += m.attrs.lead || 0; sense += m.attrs.sense || 0; n++; }
+      return { pos: pos, pool: pool };
+    }).filter(Boolean);
+    if (lineup.length < 5) {   /* plantilla incompleta: la posición vacía la cubre un suplente neutro */
+      var have = lineup.map(function (s) { return s.pos; }), neutral = neutralDrafter();
+      neutral.lineup.forEach(function (s) { if (have.indexOf(s.pos) < 0) lineup.push(s); });
+    }
+    var read = n ? (lead + sense) / (2 * n) : 50;
+    return {
+      key: team.id + ':' + team.roster.map(function (m) { return m.isPlayer ? 'you' : m.id; }).join(','), lineup: lineup,
+      strat: Math.round(Math.max(0, Math.min(1, 0.6 * read / 100 + 0.4 * (team.resources || 50) / 100)) * 100) / 100,
+      identity: DCS.engine.decisions ? DCS.engine.decisions.rivalStyle(team.id, state && state.year) : 'balanced',
+      authority: 0
+    };
+  }
+
+  /** Lo que el scouting rival ve del jugador: % de mapas en que banean su mejor héroe (24 drafts de muestra). */
+  function scoutReportDraft(state, team, year) {
+    var prof = drafterProfile(state, team), slot = prof && prof.lineup.filter(function (s) { return s.player; })[0];
+    if (!slot) return null;
+    var best = Object.keys(slot.pool).map(Number).sort(function (a, b) { return slot.pool[b] - slot.pool[a] || a - b; })[0], hit = 0;
+    for (var i = 0; i < 24; i++) {
+      var d = draftMap(new DCS.rng.Rng(String(state.seed) + '|SCOUT|' + year + '|' + i, 0), prof, neutralDrafter(), { seed: state.seed, year: year });
+      if (d.them.bans.indexOf(best) >= 0) hit++;
+    }
+    return { heroId: best, banPct: Math.round(hit / 24 * 100) };
   }
 
   DCS.data = DCS.data || {};
@@ -9665,12 +10015,27 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     ensurePool: ensurePool,
     poolList: poolList,
     poolProfile: profile,
-    draft: draft,
     learnMap: learnMap,
     seasonTick: seasonTick,
     setFocus: setFocus,
     scoutReport: scoutReport,
-    npcMetaFit: npcMetaFit
+    npcMetaFit: npcMetaFit,
+    npcSignatures: npcSignatures
+  };
+  /* DRAFT-01: draft por equipos, compartido por carrera, IA y un futuro manager */
+  DCS.engine.draft = {
+    RULES: DRAFT_RULES,
+    POSITIONS: DRAFT_POS,
+    heroTraits: heroTraits,
+    compTraits: sumTraits,
+    validateComp: validateComp,
+    neutralDrafter: neutralDrafter,
+    drafterProfile: drafterProfile,
+    draftAuthority: draftAuthority,
+    draftMap: draftMap,
+    quickDraft: quickDraft,
+    edgeOf: edgeOf,
+    scoutReport: scoutReportDraft
   };
 })(window.DCS = window.DCS || {});
 
@@ -9779,15 +10144,12 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     /* el jugador influye en el resultado según el peso de su rol */
     var role = DCS.data.ROLES[p.role];
     var indiv = (level - DCS.engine.player.effectiveLevel(p, team)) * role.impact * 0.55;
-    /* HERO-01: draft antes del mapa (rng propio); la comodidad con el héroe
-       del protagonista entra como dominio del lado (40 % de la diferencia sobre
-       42, la firma de un debutante: aprender suma, empezar no resta) */
-    var us = ctx.us, pick = ctx.pickHero ? ctx.pickHero() : null;
-    if (pick) us = Object.assign({}, us, { mastery: ((us && typeof us.mastery === 'number') ? us.mastery : 50) + (pick.comfort - 42) * 0.4 });
+    /* DRAFT-01: el draft del mapa corre en el núcleo (simulateTeamMap) con
+       los perfiles de ctx.us/ctx.them; el héroe del protagonista sale de él */
     var core = simulateTeamMap(rng, {
       teamLevel: teamLevel + indiv, oppLevel: oppLevel,
       momentum: ctx.momentum, prestige: ctx.prestige, mods: mods,
-      us: us, them: ctx.them
+      us: ctx.us, them: ctx.them, draftCtx: ctx.draftCtx
     });
     var win = core.win;
     var statLvl = (mods && mods.lvlShiftStat) ? U.clamp(level + mods.lvlShiftStat, 1, 99) : level;
@@ -9798,7 +10160,13 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       pWin: core.pWin,
       line: statLine(state, rng, statLvl, win, { teamLevel: teamLevel, varMul: ctx.varMul })
     };
-    if (pick) { res.heroId = pick.heroId; res.hc = Math.round(pick.comfort); if (pick.banned.length) res.bans = pick.banned; }
+    var d = core.draft;
+    if (d && !d.quick) {
+      var mine = d.us.picks.filter(function (x) { return x.pos === p.role; })[0];
+      if (mine) { res.heroId = mine.heroId; res.hc = Math.round(mine.comfort); }
+      if (d.them.bans.length) res.bans = d.them.bans.slice();
+      res.dr = { st: [d.us.style, d.them.style], e: Math.round(d.edge * 10) / 10 };
+    }
     return res;
   }
 
@@ -9867,7 +10235,18 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   function simulateTeamMap(rng, ctx) {
     var mods = ctx.mods || null;
     var u = sideOf(ctx.us), t = sideOf(ctx.them), pr = pressureOf(ctx);
-    var us = ctx.teamLevel + (ctx.momentum || 0) + factorEdge(u, t, pr);
+    /* DRAFT-01: con perfiles de draft (y ctx.draftCtx {seed, year, full}) el
+       mapa empieza en el draft: la composición fija el estilo de cada lado,
+       la comodidad sustituye al dominio genérico y la ventaja de draft
+       (acotada) se suma al nivel. full = pick a pick adaptado al rival. */
+    var D = DCS.engine.draft, dr = null;
+    if (D && ctx.draftCtx && ((ctx.us && ctx.us.draft) || (ctx.them && ctx.them.draft))) {
+      var du = (ctx.us && ctx.us.draft) || D.neutralDrafter(), dt = (ctx.them && ctx.them.draft) || D.neutralDrafter();
+      dr = ctx.draftCtx.full ? D.draftMap(rng, du, dt, ctx.draftCtx) : D.quickDraft(du, dt, ctx.draftCtx);
+      u.style = dr.us.style; t.style = dr.them.style;
+      u.mastery = t.mastery = 50;
+    }
+    var us = ctx.teamLevel + (ctx.momentum || 0) + factorEdge(u, t, pr) + (dr ? dr.edge : 0);
     var them = ctx.oppLevel;
     if (mods) { us += mods.us || 0; them += mods.them || 0; }
 
@@ -9894,10 +10273,12 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       lead.push(L);
     }
     var win = L > 0;
-    return {
+    var out = {
       win: win, pWin: pWin,
       phases: { lead: lead, err: err, styles: [u.style, t.style], comeback: win !== (lead[2] > 0) }
     };
+    if (dr) out.draft = dr;
+    return out;
   }
 
   /**
@@ -9916,8 +10297,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       varMul: ctx.varMul,
       prestige: ctx.prestige,
       mods: mods,
-      us: ctx.us, them: ctx.them,
-      pickHero: ctx.pickHero ? function () { return ctx.pickHero(open.maps.length); } : null
+      us: ctx.us, them: ctx.them, draftCtx: ctx.draftCtx
     });
     open.maps.push(res);
     if (res.win) { open.mapsWon++; open.momentum = U.clamp((open.momentum || 0) + 1.1, -2.6, 2.6); }
@@ -9938,9 +10318,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
    * de mapas para que el llamante acumule estadísticas.
    */
   function simulateSeries(state, rng, ctx) {
-    var mapIdx = 0;
     return runSeries(ctx.format, function (momentum) {
-      var i = mapIdx++;
       return simulateMap(state, rng, {
         team: ctx.team,
         teamLevel: ctx.teamLevel,
@@ -9948,19 +10326,18 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         momentum: momentum,
         varMul: ctx.varMul,
         prestige: ctx.prestige,
-        us: ctx.us, them: ctx.them,
-        pickHero: ctx.pickHero ? function () { return ctx.pickHero(i); } : null
+        us: ctx.us, them: ctx.them, draftCtx: ctx.draftCtx
       });
     });
   }
 
-  /** Serie neutral: ctx {teamLevel, oppLevel, format, prestige, us?, them?}; sin state. */
+  /** Serie neutral: ctx {teamLevel, oppLevel, format, prestige, us?, them?, draftCtx?}; sin state. */
   function simulateTeamSeries(rng, ctx) {
     return runSeries(ctx.format, function (momentum) {
       return simulateTeamMap(rng, {
         teamLevel: ctx.teamLevel, oppLevel: ctx.oppLevel,
         momentum: momentum, prestige: ctx.prestige,
-        us: ctx.us, them: ctx.them
+        us: ctx.us, them: ctx.them, draftCtx: ctx.draftCtx
       });
     });
   }
@@ -10769,17 +11146,24 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     var W = DCS.engine.world;
     var sideRef = live.open ? live.open.oppRef : (opponent && typeof opponent === 'object' ? opponent : oppRef(live, oppIndex || 0));
     var us = W.teamSide(state, team), them = sideRef && sideRef.id != null ? W.teamSide(state, W.getTeam(state, sideRef.id)) : null;
-    /* HERO-01: draft por mapa con rng propio (igual en serie entera y mapa a mapa) */
-    var H = DCS.engine.heroes;
-    var pickHero = H && H.draft && state.player ? function (mapIdx) {
-      return H.draft(state, new DCS.rng.Rng(String(live.seedKey) + '|HERO|' + live.templateId + '|' + live.year + '|' +
-        live.seriesPlayed + '|' + mapIdx, 0), live.year);
-    } : null;
+    /* DRAFT-01: draft completo en cada mapa del protagonista. Su héroe pedido
+       (plan.hero) pesa en su posición; la dirección del draft (plan.draft)
+       manda si es el capitán (authority 1) y solo propone si no (0,35). */
+    var DR = DCS.engine.draft, draftCtx = DR ? { seed: state.seed, year: live.year, full: true } : null;
+    if (DR && us && team) {
+      var plan0 = live.plan || {};
+      us.draft = Object.assign(DR.drafterProfile(state, team) || DR.neutralDrafter(), {
+        direction: plan0.draft && plan0.draft !== 'auto' ? plan0.draft : null,
+        authority: DR.draftAuthority(state, team),
+        pref: plan0.hero != null && plan0.hero !== 'auto' ? Number(plan0.hero) : null
+      });
+    }
+    if (DR && them) them.draft = DR.drafterProfile(state, W.getTeam(state, sideRef.id));
     if (!live.open && !pause && !DEC.planActive(live.plan)) {
       /* camino clásico: mismas tiradas y en el mismo orden que mapa a mapa */
       r = DCS.engine.match.simulateSeries(state, rng, {
         team: team, teamLevel: live.teamLevel, oppLevel: oppLevel, format: format,
-        prestige: (tpl && tpl.prestige) || live.prestige || null, us: us, them: them, pickHero: pickHero
+        prestige: (tpl && tpl.prestige) || live.prestige || null, us: us, them: them, draftCtx: draftCtx
       });
     } else {
       if (!live.open) {
@@ -10799,7 +11183,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         var rm = DEC.resolveMods(op, live.plan, style, decRng);
         sr = DCS.engine.match.stepOpenSeries(state, rng, op, {
           team: team, teamLevel: op.teamLevel, prestige: (tpl && tpl.prestige) || live.prestige || null, mods: rm.mods,
-          us: us, them: them, pickHero: pickHero
+          us: us, them: them, draftCtx: draftCtx
         });
         if (rm.mods) { op.maps[op.maps.length - 1].ev = rm.events; op.dec = true; }
         op.lastDraft = rm.mods && live.plan.draft && live.plan.draft !== 'auto' ? live.plan.draft : null;
@@ -16994,6 +17378,22 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       return true;
     },
 
+    /* DRAFT-01: héroe que el jugador pide para su posición ('auto' o un id de su pool de posición) */
+    setHeroPick: function (val) {
+      var s = game.state;
+      var live = s && s.season && s.season.liveTour;
+      if (!live || live.done || !s.player) return false;
+      if (val !== 'auto') {
+        var id = Number(val);
+        if (!DCS.engine.heroes.poolForPosition(s.player.role).some(function (h) { return h.id === id; })) return false;
+        val = id;
+      }
+      if (!live.plan) live.plan = { draft: 'auto', focus: 'auto', roshan: 'auto', hg: 'auto', adapt: 'auto' };
+      live.plan.hero = val;
+      game.persist();
+      return true;
+    },
+
     /** Juega solo el siguiente mapa de la serie (la deja abierta si sigue). */
     playMap: function () {
       var s = game.state;
@@ -20014,6 +20414,28 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       var srHero = HS.get(sr.heroId);
       html += '<p class="dec-scout">' + c.esc(t('heroPool.scout', { label: t('heroPool.profile.' + sr.label).toLowerCase(), hero: srHero ? srHero.localized_name : '—', pct: sr.banPct })) + '</p>';
     }
+    /* DRAFT-01: tu héroe (auto o uno de tus 4 más cómodos), tu autoridad y el último draft */
+    if (HS && HS.poolList && gs && gs.player) {
+      var heroCur = plan.hero != null ? String(plan.hero) : 'auto';
+      var heroOpts = [['auto', t('heroPool.pickAuto')]].concat(HS.poolList(gs, live.year)
+        .sort(function (a, b) { return b.comfort - a.comfort || a.id - b.id; }).slice(0, 4)
+        .map(function (x) { var h = HS.get(x.id); return [String(x.id), h ? h.localized_name : '#' + x.id]; }));
+      html += '<div class="dec-row"><span class="dec-lbl">' + c.esc(t('heroPool.pick')) + '</span>' +
+        '<div class="dec-opts" role="group" aria-label="' + c.esc(t('heroPool.pick')) + '">' +
+        heroOpts.map(function (o) {
+          return '<button type="button" class="btn btn-sm' + (heroCur === o[0] ? ' btn-primary' : ' btn-ghost') +
+            '" data-action="hero-pick" data-value="' + c.esc(o[0]) + '" aria-pressed="' + (heroCur === o[0] ? 'true' : 'false') + '">' + c.esc(o[1]) + '</button>';
+        }).join('') + '</div>' +
+        '<small class="muted dec-desc">' + c.esc(t(DCS.engine.draft.draftAuthority(gs, DCS.game.team()) >= 1 ? 'heroPool.captain' : 'heroPool.suggest')) + '</small></div>';
+      var lastMap = op && op.maps && op.maps.length ? op.maps[op.maps.length - 1] : null;
+      if (lastMap && lastMap.dr) {
+        var lh = lastMap.heroId != null ? HS.get(lastMap.heroId) : null;
+        var stl = function (x) { return t('dec.style.' + x, null, x); };
+        html += '<p class="dec-scout">' + c.esc(t('heroPool.last', { n: op.maps.length, hero: lh ? lh.localized_name : '—',
+          us: stl(lastMap.dr.st[0]), them: stl(lastMap.dr.st[1]),
+          edge: (lastMap.dr.e > 0 ? '+' : (lastMap.dr.e < 0 ? '−' : '')) + String(Math.abs(lastMap.dr.e)).replace('.', DCS.i18n.getLang() === 'es' ? ',' : '.') })) + '</p>';
+      }
+    }
     function group(key, labelKey, labelFb, opts, descKey) {
       var cur = plan[key] || 'auto';
       var lbl = t(labelKey, null, labelFb);
@@ -22869,6 +23291,11 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         case 'hero-focus':
           if (DCS.game.setHeroFocus(value)) app.render();
           else app.toast(DCS.t('heroPool.focusLocked'));
+          return;
+
+        case 'hero-pick':
+          try { DCS.game.setHeroPick(value); } catch (e) { if (window.console) console.error(e); }
+          app.renderKeep('hero-pick', value);
           return;
 
         case 'select-tour': {
