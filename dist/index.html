@@ -759,6 +759,51 @@ DCS.i18n.register("en", {"tourView":{"kicker":{"next":"Next series","live":"Seri
 })(window.DCS = window.DCS || {});
 </script>
 <script>
+/* CONTRACT-01 · negociación, tiempo de juego y cláusula (ES/EN). */
+(function (DCS) {
+  'use strict';
+  var NG = {
+    es: {
+      title: 'Negociar · intento {{n}} de {{max}}',
+      ask: { modest: 'Pedir un poco (+6 %): {{salary}}/año', firm: 'Pedir firme (+12 %): {{salary}}/año', hard: 'Apretar (+22 %): {{salary}}/año' },
+      risk: 'acepta ~{{acc}} % · se retira ~{{wd}} %',
+      hint: 'Si no acepta, puede contraofertar, plantarse (la oferta sigue igual) o retirarla. Aceptar tal cual siempre es válido.',
+      out: {
+        accept: '{{team}} acepta: {{salary}}/año.',
+        counter: '{{team}} contraoferta: {{salary}}/año. Puedes aceptar o volver a pedir.',
+        reject: '{{team}} no se mueve: la oferta sigue en {{salary}}/año.',
+        withdraw: '{{team}} retira la oferta.',
+        exhausted: '{{team}} ya ha dado su última palabra.'
+      },
+      starter: 'Titular desde el primer día',
+      bench: 'Competirás por el puesto con un titular mejor',
+      buyout: 'Pagan tu cláusula: {{amount}}'
+    },
+    en: {
+      title: 'Negotiate · attempt {{n}} of {{max}}',
+      ask: { modest: 'Ask a little (+6%): {{salary}}/yr', firm: 'Ask firmly (+12%): {{salary}}/yr', hard: 'Push hard (+22%): {{salary}}/yr' },
+      risk: 'accepts ~{{acc}}% · walks away ~{{wd}}%',
+      hint: 'If they say no, they may counter, hold firm (the offer stays the same) or withdraw it. Accepting as is is always fine.',
+      out: {
+        accept: '{{team}} agrees: {{salary}}/yr.',
+        counter: '{{team}} counters: {{salary}}/yr. You can accept or ask again.',
+        reject: '{{team}} will not move: the offer stays at {{salary}}/yr.',
+        withdraw: '{{team}} withdraws the offer.',
+        exhausted: '{{team}} has already given its final word.'
+      },
+      starter: 'Starter from day one',
+      bench: 'You will compete with a better starter for the spot',
+      buyout: 'They pay your buyout: {{amount}}'
+    }
+  };
+  if (!DCS.i18n || !DCS.i18n.catalogs) return;
+  Object.keys(NG).forEach(function (code) {
+    var cat = DCS.i18n.catalogs[code];
+    if (cat) cat.nego = NG[code];
+  });
+})(window.DCS = window.DCS || {});
+</script>
+<script>
 /* POS-01 · evaluación por posición, nota por mapa y MVP (ES/EN). */
 (function (DCS) {
   'use strict';
@@ -12942,15 +12987,9 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   /* Bandas anuales por tipo de club. El encargo las da en mensual;
      aquí van por 12, porque el contrato del juego se paga por
      temporada. Solo se toca el techo con valor y forma de sobra. */
+  /* CONTRACT-01: las bandas viven en DCS.engine.contracts.RULES (compartidas con MGR-03) */
   function salaryBand(state, team, prof) {
-    if (team.tier === 1) {
-      var st = standingOf(state, team, prof);
-      if (st >= 0.6) return [144000, 300000];                    /* 12.000-25.000 al mes */
-      if (st >= 0.3) return [96000, 180000];                     /*  8.000-15.000 */
-      return [60000, 120000];                                    /*  5.000-10.000 */
-    }
-    if (team.tier === 2) return [24000, 72000];                  /*  2.000-6.000  */
-    return [6000, 30000];                                        /*    500-2.500  */
+    return DCS.engine.contracts.band(team.tier, team.tier === 1 ? standingOf(state, team, prof) : 0);
   }
 
   function salaryFor(state, team, prof, rng, opts) {
@@ -12975,7 +13014,9 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     if (opts.years >= 3) t *= 0.94;               /* estabilidad a cambio de algo */
 
     var value = U.lerp(band[0], band[1], U.clamp(t, 0, 1)) * rng.range(0.95, 1.06);
-    return U.clamp(Math.round(value / 500) * 500, band[0], Math.round(band[1] * 1.08));
+    /* CONTRACT-01: nunca por encima de lo que la organización puede pagar */
+    var cap = DCS.engine.contracts.budgetCap(team, team.tier === 1 ? standingOf(state, team, prof) : 0);
+    return U.clamp(Math.round(value / 500) * 500, band[0], Math.min(cap, Math.round(band[1] * 1.08)));
   }
 
   /* Duración: un contrato largo es confianza, y la confianza se gana
@@ -13709,6 +13750,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       if (!choice) break;
       pool.splice(pool.indexOf(choice), 1);
       var built = buildOffer(state, rng, choice.team, prof, false, choice.why);
+      if (built.unaffordable) continue;          /* CONTRACT-01: no puede pagar tu cláusula */
       if (declineStreak >= 1) {
         built.salary = Math.round(built.salary * Math.max(0.72, 1 - declineStreak * 0.08) / 500) * 500;
         if (!built.note) built.note = 'El mercado se ha enfriado tras rechazos previos.';
@@ -13769,6 +13811,22 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     } else if (proveIt) note = 'phrase.noteProveIt';
     else if (why) note = why;
 
+    /* CONTRACT-01: con contrato en vigor, el club comprador paga la
+       cláusula; sale de su presupuesto (amortizada en los años), así
+       que puede rebajar el fijo o dejar la oferta fuera de su alcance. */
+    var C = DCS.engine.contracts;
+    var salary = salaryFor(state, team, prof, rng, { years: years, proveIt: proveIt });
+    var bo = (!isRenewal && p.teamId && p.teamId !== team.id) ? C.buyout(p.contract, state.year) : 0;
+    var unaffordable = false;
+    if (bo) {
+      var room = C.budgetCap(team, team.tier === 1 ? standingOf(state, team, prof) : 0) - bo / years;
+      if (room < salaryBand(state, team, prof)[0]) unaffordable = true;
+      else salary = Math.min(salary, Math.floor(room / 500) * 500);
+    }
+    /* tiempo de juego: titular si no hay nadie mejor en ese puesto */
+    var holder = team.roster.filter(function (m) { return !m.isPlayer && m.role === role; })[0];
+    var starter = !!isRenewal || !holder || p.overall >= holder.rating - 2;
+
     return {
       id: 'o' + (state.counters.offer++),
       teamId: team.id,
@@ -13777,7 +13835,10 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       tier: team.tier,
       role: role,
       years: years,
-      salary: salaryFor(state, team, prof, rng, { years: years, proveIt: proveIt }),
+      salary: salary,
+      buyout: bo || 0,
+      starter: starter,
+      unaffordable: unaffordable || undefined,
       prizeShare: prizeShareFor(team, rng, prof),
       bonuses: bonusesFor(team, rng, prof, proveIt),
       expectation: team.expectation,
@@ -13803,6 +13864,14 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     var wasTeam = p.teamId;
     var isDebut = !wasTeam && !(p.teamsPlayed && p.teamsPlayed.length);
     if (wasTeam && wasTeam !== team.id) {
+      /* CONTRACT-01: la cláusula pasa del comprador al club que te pierde */
+      if (offer.buyout > 0) {
+        var oldTeam = DCS.engine.world.getTeam(state, wasTeam);
+        var swing = U.clamp(Math.round(offer.buyout / Math.max(1, DCS.engine.contracts.budgetCap(team, 0)) * 6), 1, 6);
+        if (oldTeam) oldTeam.resources = U.clamp(oldTeam.resources + swing, 5, 99);
+        team.resources = U.clamp(team.resources - swing, 5, 99);
+        state.career.buyoutsPaid = (state.career.buyoutsPaid || 0) + offer.buyout;
+      }
       DCS.engine.world.leaveTeam(state, 'transfer');
       p.teamChanges++;
       /* cambiar demasiado desgasta la imagen */
@@ -13874,20 +13943,42 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   DCS.engine = DCS.engine || {};
   /* Negociación puntual sobre una oferta ya generada: una única mejora
      de salario, acotada, y no repetible sobre la misma oferta. */
-  function negotiateOffer(state, offerId, rng) {
+  /* FIX-05 / CONTRACT-01: negociar ya no sube siempre. El club responde
+     según su presupuesto, lo que vales para él y su margen: acepta,
+     contraoferta, se planta (la oferta sigue igual) o se retira. El
+     riesgo se ve antes (negotiationPreview); máximo RULES.neg.rounds
+     intentos por oferta. Aceptar sin negociar sigue siendo válido. */
+  function negotiationCtx(state, offer) {
+    var team = DCS.engine.world.getTeam(state, offer.teamId);
+    if (!team) return null;
+    var prof = profile(state), C = DCS.engine.contracts;
+    return {
+      cap: C.budgetCap(team, team.tier === 1 ? standingOf(state, team, prof) : 0) - C.amortizedBuyout(offer),
+      resources: team.resources,
+      leverage: C.leverage(prof.value, minValueFor(state, team, prof), prof.demand ? prof.demand.index : 0, offer.isRenewal)
+    };
+  }
+  function negotiationPreview(state, offerId, ask) {
+    var offer = (state.offers || []).filter(function (o) { return o.id === offerId; })[0];
+    var ctx = offer && negotiationCtx(state, offer);
+    return ctx ? DCS.engine.contracts.preview(offer, ask, ctx) : null;
+  }
+  function negotiateOffer(state, offerId, rng, ask) {
     var offer = null;
     (state.offers || []).forEach(function (o) { if (o.id === offerId) offer = o; });
     if (!offer) return { ok: false, reason: 'gone' };
     if (offer.negotiated) return { ok: false, reason: 'exhausted', offer: offer };
-    var bump = Math.round(offer.salary * rng.range(0.08, 0.18) / 500) * 500;
-    offer.salary += Math.max(500, bump);
-    offer.negotiated = true;
-    return { ok: true, offer: offer };
+    var ctx = negotiationCtx(state, offer);
+    if (!ctx) return { ok: false, reason: 'gone' };
+    var r = DCS.engine.contracts.negotiate(offer, ask || 'firm', ctx, rng);
+    if (r.outcome === 'withdraw') state.offers = state.offers.filter(function (o) { return o !== offer; });
+    return { ok: r.outcome === 'accept' || r.outcome === 'counter', outcome: r.outcome, offer: offer, from: r.from, reason: r.outcome === 'withdraw' ? 'withdrawn' : undefined };
   }
 
   DCS.engine.market = {
     profile: profile,
     negotiateOffer: negotiateOffer,
+    negotiationPreview: negotiationPreview,
     marketScore: marketScore,
     recentForm: recentForm,
     careerReputation: careerReputation,
@@ -13912,6 +14003,133 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     prizeShareFor: prizeShareFor,
     bonusesFor: bonusesFor,
     DEMAND_LEVELS: DEMAND_LEVELS
+  };
+})(window.DCS = window.DCS || {});
+
+</script>
+<script>
+/* ============================================================
+   ENGINE / CONTRACTS — reglas de contrato compartidas (CONTRACT-01)
+   ------------------------------------------------------------
+   Sin state: las usan el mercado del jugador y el futuro modo
+   manager (MGR-03). Bandas de salario, techo de presupuesto del
+   club, cláusula de rescisión, validación (ningún contrato
+   imposible) y negociación con contrapropuesta, rechazo o retirada.
+   ============================================================ */
+(function (DCS) {
+  'use strict';
+  var U = DCS.util;
+
+  var RULES = {
+    years: [1, 3],
+    prizeShare: [0.5, 1],
+    /* banda anual por tier (T1 según su escalón 0-1 en la categoría) */
+    bands: {
+      1: [[0.6, 144000, 300000], [0.3, 96000, 180000], [0, 60000, 120000]],
+      2: [[0, 24000, 72000]],
+      3: [[0, 6000, 30000]]
+    },
+    bandOver: 1.08,                         /* margen máximo sobre el techo de banda */
+    budget: { base: 0.62, perResource: 1 / 130 }, /* techo = techo de banda × (base + recursos/130) */
+    buyoutRate: 0.5,                        /* cláusula = años restantes × salario × 0,5 */
+    neg: {
+      asks: { modest: 0.06, firm: 0.12, hard: 0.22 },
+      rounds: 2,
+      noise: 0.06,                          /* lo que el jugador no sabe del techo real */
+      margin: { base: 0.03, resources: 0.12, leverage: 0.12 },
+      withdraw: { base: 0.08, leverage: 0.14 }
+    }
+  };
+
+  function band(tier, standing) {
+    var rows = RULES.bands[tier] || RULES.bands[3];
+    for (var i = 0; i < rows.length; i++) if ((standing || 0) >= rows[i][0]) return [rows[i][1], rows[i][2]];
+    return [rows[rows.length - 1][1], rows[rows.length - 1][2]];
+  }
+  /** salario anual máximo que la organización puede pagar a un jugador */
+  function budgetCap(team, standing) {
+    var b = band(team.tier, standing), res = typeof team.resources === 'number' ? team.resources : 50;
+    return Math.floor(b[1] * Math.min(RULES.bandOver, RULES.budget.base + res * RULES.budget.perResource) / 500) * 500;
+  }
+  /** años de contrato que quedan tras la temporada en curso */
+  function yearsLeft(contract, year) {
+    if (!contract || !(contract.years > 0)) return 0;
+    return Math.max(0, contract.years - (contract.signedYear === year ? 0 : 1));
+  }
+  /** cláusula de rescisión que paga el club comprador al actual */
+  function buyout(contract, year) {
+    var left = yearsLeft(contract, year);
+    return left > 0 ? Math.round(left * (contract.salary || 0) * RULES.buyoutRate / 500) * 500 : 0;
+  }
+  function amortizedBuyout(offer) {
+    return offer && offer.buyout ? offer.buyout / Math.max(1, offer.years || 1) : 0;
+  }
+  /** cuánto te necesita el club 0..1: valor sobre su listón y otras ofertas */
+  function leverage(value, minValue, demandIndex, isRenewal) {
+    var l = U.clamp((value - minValue + 10) / 40, 0, 1) * 0.65 + U.clamp((demandIndex || 0) / 3, 0, 1) * 0.35;
+    return U.clamp(l + (isRenewal ? 0.05 : 0), 0, 1);
+  }
+  /** lista de problemas; vacía = contrato posible */
+  function validate(c, team, standing) {
+    var out = [];
+    if (!c) return ['missing'];
+    if (!(c.years >= RULES.years[0] && c.years <= RULES.years[1]) || c.years !== Math.round(c.years)) out.push('years');
+    if (!(isFinite(c.salary) && c.salary >= 500)) out.push('salary');
+    if (team && c.salary > budgetCap(team, standing)) out.push('budget');
+    if (c.prizeShare != null && !(c.prizeShare >= RULES.prizeShare[0] && c.prizeShare <= RULES.prizeShare[1])) out.push('prizeShare');
+    if (c.bonuses) for (var k in c.bonuses) if (!(c.bonuses[k] >= 0)) out.push('bonus:' + k);
+    if (c.buyout != null && !(c.buyout >= 0)) out.push('buyout');
+    return out;
+  }
+
+  function round500(x) { return Math.round(x / 500) * 500; }
+  function ceilingOf(offer, ctx) {
+    var m = RULES.neg.margin, base = offer.salary0 || offer.salary;
+    var want = base * (1 + m.base + U.clamp(ctx.resources || 50, 0, 100) / 100 * m.resources + (ctx.leverage || 0) * m.leverage);
+    return Math.max(offer.salary, Math.min(ctx.cap || Infinity, want));
+  }
+  function targetOf(offer, ask) {
+    return round500(offer.salary * (1 + (RULES.neg.asks[ask] || RULES.neg.asks.firm)));
+  }
+  /** probabilidades visibles antes de pedir: {accept, counter, withdraw, target} */
+  function preview(offer, ask, ctx) {
+    if (!offer || offer.negotiated) return null;
+    var n = RULES.neg.noise, C = ceilingOf(offer, ctx), target = targetOf(offer, ask), r = target / C;
+    var k = 1 + RULES.neg.withdraw.base + RULES.neg.withdraw.leverage * (ctx.leverage || 0);
+    var acc = U.clamp((1 + n - r) / (2 * n), 0, 1), wd = U.clamp((r / k - (1 - n)) / (2 * n), 0, 1);
+    return { target: target, accept: acc, withdraw: wd, counter: Math.max(0, 1 - acc - wd), roundsLeft: RULES.neg.rounds - (offer.negRounds || 0) };
+  }
+  /** negocia una ronda (muta offer). outcome accept|counter|reject|withdraw */
+  function negotiate(offer, ask, ctx, rng) {
+    if (!offer || offer.negotiated) return { outcome: 'exhausted' };
+    if (!offer.salary0) offer.salary0 = offer.salary;
+    var from = offer.salary, target = targetOf(offer, ask);
+    var C = ceilingOf(offer, ctx) * rng.range(1 - RULES.neg.noise, 1 + RULES.neg.noise);
+    var k = 1 + RULES.neg.withdraw.base + RULES.neg.withdraw.leverage * (ctx.leverage || 0);
+    var outcome;
+    if (target <= C) { outcome = 'accept'; offer.salary = target; }
+    else if (target > C * k) outcome = 'withdraw';
+    else if (Math.floor(C / 500) * 500 > offer.salary) { outcome = 'counter'; offer.salary = Math.floor(C / 500) * 500; }
+    else outcome = 'reject';
+    offer.negRounds = (offer.negRounds || 0) + 1;
+    offer.negLast = { ask: ask, outcome: outcome, from: from, to: offer.salary };
+    /* fin: se aceptó, se plantó, se retiró o se agotaron las rondas */
+    if (outcome !== 'counter' || offer.negRounds >= RULES.neg.rounds) offer.negotiated = true;
+    return { outcome: outcome, from: from, to: offer.salary };
+  }
+
+  DCS.engine = DCS.engine || {};
+  DCS.engine.contracts = {
+    RULES: RULES,
+    band: band,
+    budgetCap: budgetCap,
+    yearsLeft: yearsLeft,
+    buyout: buyout,
+    amortizedBuyout: amortizedBuyout,
+    leverage: leverage,
+    validate: validate,
+    preview: preview,
+    negotiate: negotiate
   };
 })(window.DCS = window.DCS || {});
 
@@ -17297,12 +17515,16 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       return r.reason ? false : r.ok;
     },
 
-    negotiateOffer: function (offerId) {
+    /* CONTRACT-01: riesgo visible antes de pedir (lectura pura) */
+    negotiationPreview: function (offerId, ask) {
+      return game.state ? DCS.engine.market.negotiationPreview(game.state, offerId, ask) : null;
+    },
+    negotiateOffer: function (offerId, ask) {
       /* valida antes de mutar: el motor solo toca estado y rng si sale bien */
       var o = findOffer(game.state, offerId);
       if (!o) return { ok: false, reason: 'gone' };
       if (o.negotiated) return { ok: false, reason: 'exhausted', offer: o };
-      return atomic(function (s) { return DCS.engine.market.negotiateOffer(s, offerId, DCS.runtime.get()); });
+      return atomic(function (s) { return DCS.engine.market.negotiateOffer(s, offerId, DCS.runtime.get(), ask); });
     },
 
     /* FIX-07b: escrituras de estado que la UI hacía a mano. */
@@ -21845,6 +22067,10 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       if (b.tiQual > 0) pros.push(t('ui.bonusTI') + ' +' + fmt.money(b.tiQual));
     })(o.bonuses);
 
+    /* CONTRACT-01: tiempo de juego y cláusula */
+    if (o.starter === true && !o.isRenewal) pros.push(t('nego.starter'));
+    if (o.starter === false) cons.push(t('nego.bench'));
+    if (o.buyout > 0) pros.push(t('nego.buyout', { amount: fmt.money(o.buyout) }));
     if (o.proveIt) cons.push(t('market.consProveIt', null, 'Contrato de prueba: un año, sin red'));
     if (o.tryout) cons.push(t('market.consTryout', null, 'A prueba: tu sitio no está garantizado'));
     if (o.role !== p.role) cons.push(t('market.consRoleChange', null, 'Te piden cambiar de rol'));
@@ -21854,6 +22080,23 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     if ((o.rosterLevel || 0) < 45) cons.push(t('market.consWeakRoster', null, 'Plantilla floja a tu alrededor'));
     return { pros: pros, cons: cons };
   }
+
+  /* CONTRACT-01 / FIX-05: pedir más con el riesgo a la vista. Aceptar tal
+     cual sigue al lado; tras la última ronda solo queda la respuesta. */
+  S.negotiationRow = function (o) {
+    var last = o.negLast ? '<p class="small">' + c.esc(t('nego.out.' + o.negLast.outcome, { team: o.teamName, salary: fmt.money(o.negLast.to) })) + '</p>' : '';
+    if (o.negotiated || !DCS.game.negotiationPreview) return last;
+    var asks = ['modest', 'firm', 'hard'];
+    var btns = asks.map(function (a) {
+      var pv = DCS.game.negotiationPreview(o.id, a);
+      if (!pv) return '';
+      var pct = function (x) { return Math.round(x * 20) * 5; };
+      return c.btn(t('nego.ask.' + a, { salary: fmt.money(pv.target) }), 'negotiate-ask', { value: o.id + '|' + a, variant: 'ghost' }) +
+        '<span class="small muted">' + c.esc(t('nego.risk', { acc: pct(pv.accept), wd: pct(pv.withdraw) })) + '</span>';
+    }).join('');
+    return last + (btns ? '<div class="mt"><div class="offer-pills-label">' + c.esc(t('nego.title', { n: (o.negRounds || 0) + 1, max: DCS.engine.contracts.RULES.neg.rounds })) + '</div>' +
+      '<div class="offer-actions">' + btns + '</div><p class="small muted">' + c.esc(t('nego.hint')) + '</p></div>' : '');
+  };
 
   /** Tabla resumen para comparar todas las ofertas de un vistazo antes
       de entrar en el detalle de cada una. Solo aparece con 2+ ofertas
@@ -21968,6 +22211,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         (sig.cons.length ? '<div class="offer-pills-label bad">' + t('market.risks', null, 'Riesgos') + '</div><div class="offer-pills">' +
           sig.cons.map(function (x) { return '<span class="offer-pill bad">' + c.esc(x) + '</span>'; }).join('') + '</div>' : '') +
         (o.note ? '<p class="note">' + c.esc(tPhrase(o.note, o.noteVars)) + '</p>' : '') +
+        S.negotiationRow(o) +
         '<div class="offer-actions">' +
         c.btn(t('market.accept'), 'accept-offer', { value: o.id, variant: top ? 'primary' : undefined }) +
         (freeAgent || !o.isRenewal
@@ -23611,6 +23855,9 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
             var outMsg;
             if (!negOut.offer && negOut.reason === 'gone') {
               outMsg = DCS.t('game.offerGone', null, 'Esa oferta ya no está disponible.');
+            } else if (negOut.outcome) {
+              /* CONTRACT-01: acepta, contraoferta, se planta o se retira */
+              outMsg = DCS.t('nego.out.' + negOut.outcome, { team: negTeam, salary: DCS.ui.fmt.money(negOut.offer.salary) });
             } else if (!negOut.ok) {
               outMsg = DCS.t('ui.contractEndNegotiateFail', { team: negTeam }, negTeam + ' no cede más en la negociación; la oferta se mantiene igual.');
             } else {
@@ -23765,6 +24012,15 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
             app.toast(DCS.t('game.offerGone', null, 'Esa oferta ya no está disponible.'));
             app.render();
           }
+          return;
+        }
+
+        case 'negotiate-ask': {
+          var na = String(value).split('|');
+          var nr = DCS.game.negotiateOffer(na[0], na[1]);
+          if (nr && nr.outcome) app.toast(DCS.t('nego.out.' + nr.outcome, { team: nr.offer.teamName, salary: DCS.ui.fmt.money(nr.offer.salary) }));
+          else app.toast(DCS.t('game.offerGone', null, 'Esa oferta ya no está disponible.'));
+          app.render();
           return;
         }
 
