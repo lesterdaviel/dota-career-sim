@@ -24,6 +24,7 @@ const ui = html.slice(at + MARKER.length);
    cambia, revisa la llamada nueva y actualiza aquí. */
 const READS = {
   'persona.harmony': [1, 'lectura (convivencia de la plantilla, PERSONA-01)'],
+  'decisions.laneAllowed': [1, 'lectura pura (TAC-01: opciones de línea según la posición)'],
   'inbox.list': [1, 'lectura (ensure perezosa de state.inbox)'],
   'inbox.unreadCount': [2, 'lectura (ensure perezosa)'],
   'inbox.get': [1, 'lectura (ensure perezosa)'],
@@ -45,7 +46,7 @@ const READS = {
   'heroes.preferredHeroes': [1, 'lectura (ensurePreferred perezosa y determinista)'],
   'heroes.portraitUrl': [2, 'texto'], 'heroes.portraitFallback': [2, 'texto'], 'heroes.topThree': [1, 'lectura'], 'heroes.get': [5, 'lectura'],
   'heroes.poolList': [2, 'lectura (HERO-01: ensurePool perezosa, idempotente, igual que la carga; DRAFT-01: opciones de héroe)'],
-  'draft.draftAuthority': [1, 'lectura pura (DRAFT-01: capitán o propuesta)'], 'heroes.poolProfile': [1, 'lectura (ídem)'],
+  'draft.draftAuthority': [2, 'lectura pura (DRAFT-01: capitán o propuesta; TAC-01: órdenes tácticas)'], 'heroes.poolProfile': [1, 'lectura (ídem)'],
   'performance.axisAverages': [1, 'lectura pura (POS-01: nota y ejes en informes)'], 'performance.scoutProfile': [1, 'lectura pura (POS-01: scouting de posición)'],
   'heroes.metaFor': [1, 'lectura pura (parche derivado de semilla y año)'], 'heroes.scoutReport': [1, 'lectura (ensurePool perezosa)'],
   'player.perceivedPotential': [1, 'lectura'], 'player.scoutingOpinion': [1, 'texto'],
