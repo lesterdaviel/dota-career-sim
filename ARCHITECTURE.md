@@ -47,7 +47,7 @@ Después de cada tanda de cambios:
 ```bash
 cp cursor-merge/latest-cursor2.html dist/index.html
 cp cursor-merge/latest-cursor2.html index.html
-bash tools/qa.sh          # 22 tests + copias idénticas + dominios remotos + logos
+bash tools/qa.sh          # 23 tests + copias idénticas + dominios remotos + logos
 ```
 
 ---
@@ -92,7 +92,7 @@ versión legible del motor antiguo. Ningún test actual lo usa: todos cargan
 | `cursor-merge/latest-cursor2.html` | El juego entero: motor, datos, UI, CSS, i18n. 44 bloques `<script>` colgando del namespace `DCS` | — | indirecto | alto (es el producto) | **Único archivo donde se programa** |
 | `logos/DLTV_Top35_2026-11-23/` | 35 logos PNG + `equipos.json` del catálogo | sí | **sí** | medio | Se publica junto al HTML |
 | `tools/load-dist.js` | Carga el monolito en Node con un stub de DOM, para los tests | no | no | medio | Mantener junto al monolito |
-| `tools/*-test.js` (22) | Tests sobre `dist/index.html` (motor, mapa por fases, finanzas, torneos, mundo, guardado…) | no | no | bajo | `bash tools/qa.sh` antes de publicar |
+| `tools/*-test.js` (23) | Tests sobre `dist/index.html` (motor, mapa por fases, hero pool, finanzas, torneos, mundo, guardado…) | no | no | bajo | `bash tools/qa.sh` antes de publicar |
 | `tools/qa.sh` | Ejecuta los tests y comprueba copias, dominios remotos y logos | no | no | bajo | Antes de cada push |
 | `tools/serve.ps1` | Servidor estático local (usar `-Root dist`) | no | no | bajo | Opcional |
 | `.claude/launch.json` | Arranque del preview | no | no | bajo | — |

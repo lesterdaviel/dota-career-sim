@@ -134,7 +134,7 @@ const A6 = [];
 {
   const st = DCS.store.newState({ seed: 'PH-7', name: 'T', nick: 't', nationality: 'España', region: 'weu', role: 'mid', archetype: 'mechanical' });
   const ai = st.world.teams.find(t => t.roster.length && !t.roster.some(m => m.isPlayer));
-  ok(JSON.stringify(W.teamSide(st, ai)) === JSON.stringify(W.teamSide({ year: st.year }, ai)), 'A7: el lado de la IA depende del protagonista');
+  ok(JSON.stringify(W.teamSide(st, ai)) === JSON.stringify(W.teamSide({ year: st.year, seed: st.seed }, ai)), 'A7: el lado de la IA depende del protagonista');
   const mine = W.getTeam(st, st.player.teamId);
   if (mine) {
     const a = W.teamSide(st, mine);

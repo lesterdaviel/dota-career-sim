@@ -707,6 +707,49 @@ DCS.i18n.register("en", {"tourView":{"kicker":{"next":"Next series","live":"Seri
   });
 })(window.DCS = window.DCS || {});
 </script>
+<script>
+/* HERO-01 · hero pool, dominio y meta (ES/EN). */
+(function (DCS) {
+  'use strict';
+  var HP = {
+    es: {
+      title: 'Hero pool', patch: 'Parche {{v}}', mastery: 'Dominio',
+      profile: { specialist: 'Especialista', generalist: 'Generalista', flexible: 'Flexible' },
+      profileLine: '{{label}} · {{depth}} héroes jugables (≥45) · media de tus 3 mejores {{top}}',
+      metaUp: 'fuerte en este parche', metaDown: 'flojo en este parche', signature: 'firma',
+      focusTitle: 'Foco del hero pool',
+      focus: {
+        specialist: { name: 'Especialista', goal: 'Las horas de héroes van a tus 3 mejores. Más techo; el rival te lee y te banea más, y un parche en contra te pesa más.' },
+        balanced: { name: 'Equilibrado', goal: 'Reparte entre tus 5 mejores.' },
+        generalist: { name: 'Generalista', goal: 'Reparte entre 9 héroes. Banquillo para el draft y menos dependencia del meta, con techo más bajo.' }
+      },
+      focusLocked: 'El foco solo se cambia entre temporadas, como el plan.',
+      scout: 'El rival te scoutea como {{label}}: tu {{hero}} tiene un {{pct}} % de riesgo de ban.',
+      note: 'Aprendes con partidas oficiales y con las horas de ranked, scrims y héroes del plan. Un año sin jugar un héroe le resta un poco de dominio, nunca más del 40 % de tu máximo. El parche cambia lo fuerte que está cada héroe, no lo que sabes.'
+    },
+    en: {
+      title: 'Hero pool', patch: 'Patch {{v}}', mastery: 'Mastery',
+      profile: { specialist: 'Specialist', generalist: 'Generalist', flexible: 'Flexible' },
+      profileLine: '{{label}} · {{depth}} playable heroes (≥45) · average of your top 3 {{top}}',
+      metaUp: 'strong this patch', metaDown: 'weak this patch', signature: 'signature',
+      focusTitle: 'Hero pool focus',
+      focus: {
+        specialist: { name: 'Specialist', goal: 'Hero hours go to your top 3. Higher ceiling; opponents read you and ban you more, and a bad patch hurts more.' },
+        balanced: { name: 'Balanced', goal: 'Spread across your top 5.' },
+        generalist: { name: 'Generalist', goal: 'Spread across 9 heroes. Depth for the draft and less reliance on the meta, with a lower ceiling.' }
+      },
+      focusLocked: 'The focus can only be changed between seasons, like the plan.',
+      scout: 'Opponents scout you as a {{label}}: your {{hero}} has a {{pct}}% ban risk.',
+      note: 'You learn from official matches and from the ranked, scrims and hero hours in your plan. A year without playing a hero costs a little mastery, never more than 40% of your peak. The patch changes how strong each hero is, not what you know.'
+    }
+  };
+  if (!DCS.i18n || !DCS.i18n.catalogs) return;
+  Object.keys(HP).forEach(function (code) {
+    var cat = DCS.i18n.catalogs[code];
+    if (cat) cat.heroPool = HP[code];
+  });
+})(window.DCS = window.DCS || {});
+</script>
 <!-- DCS_I18N_END -->
 <head>
 <meta charset="utf-8">
@@ -8578,7 +8621,10 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   function teamSide(state, team, opts) {
     if (!team) return null;
     var keys = ['mech', 'sense', 'ment', 'pool'], acc = { mech: 0, sense: 0, ment: 0, pool: 0 }, n = 0, fat = 0;
+    var H = DCS.engine.heroes, fit = 0, nNpc = 0;
     (team.roster || []).forEach(function (m) {
+      /* HERO-01: encaje de las firmas de cada NPC con el parche del año */
+      if (!m.isPlayer && H && H.npcMetaFit && state && state.seed != null) { fit += H.npcMetaFit(m, state.seed, state.year); nNpc++; }
       var a = m.isPlayer ? (state && state.player && state.player.attrs) : m.attrs;
       if (m.isPlayer && a) fat += (state.player.fatigue || 0) / 5;
       if (!a) return;
@@ -8598,7 +8644,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     if (n) {
       keys.forEach(function (k) { acc[k] /= n; });
       side.mech = acc.mech; side.sense = acc.sense; side.ment = acc.ment;
-      side.mastery = 50 + acc.pool - (acc.mech + acc.sense + acc.ment + acc.pool) / 4;
+      side.mastery = 50 + acc.pool - (acc.mech + acc.sense + acc.ment + acc.pool) / 4 +
+        (nNpc ? fit / nNpc * 4 : 0);
     }
     return side;
   }
@@ -9050,7 +9097,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     var table = field.map(function (t, i) {
       lvl[t.id] = lineupStrength(t.roster.filter(function (m) { return !m.isPlayer; })
         .map(function (m) { return m.rating; }), t);
-      side[t.id] = teamSide({ year: state.year }, t); /* sin state.player: el roster de la IA */
+      side[t.id] = teamSide({ year: state.year, seed: state.seed }, t); /* sin state.player: el roster de la IA */
       return (row[t.id] = { id: t.id, seriesW: 0, seriesL: 0, mapW: 0, mapL: 0, h2h: {}, seed: n - i });
     });
     /* CORE-05: fatiga del evento = series ya jugadas (el bracket inferior pesa) */
@@ -9393,6 +9440,205 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
 
   function get(id) { return BY_ID[id] || BY_ID[String(id)] || null; }
 
+  /* ============================================================
+     HERO-01 · Hero pool y dominio individual
+     ------------------------------------------------------------
+     state.career.heroPool = { v, h: {id: {xp, peak, last}}, roles,
+       focus?, patches: [{v, year}], tickYear, statsSeeded }
+     - xp 0..100 por héroe. Aprende con partidas oficiales (por mapa) y
+       con las horas de ranked, scrims y héroes del plan (por temporada).
+       Rendimiento decreciente: cada paso cunde (1 - xp/100).
+     - Desuso: una temporada sin jugarlo resta un 10 %, nunca por debajo
+       del 60 % del máximo alcanzado (desgaste moderado, nada se borra).
+     - Meta: un parche versionado por temporada (7.40 = 2026…) sube o baja
+       algunos héroes. Solo cambia la comodidad del día, nunca el xp.
+     - Firma: los tres héroes preferidos (preferredHeroIds) parten altos
+       y dan +4 de comodidad.
+     - Especialista / generalista (player.heroFocus): concentra o reparte
+       las horas de héroes. El especialista llega más alto con pocos
+       héroes pero el rival lo lee (más bans) y el meta le pega más; el
+       generalista tiene banquillo para el draft pero techo más bajo.
+     - Draft: antes de cada mapa el rival banea según su scouting y el
+       jugador elige; la comodidad entra en el motor (mastery del lado).
+     NPC: sin guardar nada; tres firmas deterministas por id. */
+  var POOL_V = 1;
+  var FOCUS = { specialist: { n: 3, k: 1.35 }, balanced: { n: 5, k: 1 }, generalist: { n: 9, k: 1.3 } };
+  var LEARN_OFFICIAL = 0.6, SIGNATURE_BONUS = 4, META_STEP = 8, DECAY = 0.10, DECAY_FLOOR = 0.6;
+  var BASE_YEAR = 1986; /* 2026 → parche 7.40 */
+
+  function hpRound(x) { return Math.round(x * 10) / 10; }
+
+  function metaFor(seed, year) {
+    var tier = function (id) {
+      var h = (DCS.rng.hashString(String(seed) + '|META|' + year + '|' + id) >>> 0) % 100;
+      return h < 14 ? 1 : (h >= 86 ? -1 : 0);
+    };
+    return { version: '7.' + (year - BASE_YEAR), year: year, tier: tier };
+  }
+
+  function learnMul(p) {
+    var adapt = (p && p.attrs && p.attrs.adapt) || 50, age = (p && p.age) || 22;
+    return (0.7 + adapt / 200) * (age <= 21 ? 1.15 : (age >= 28 ? 0.85 : 1));
+  }
+  function learnStep(e, amount) {
+    e.xp = hpRound(Math.min(100, e.xp + amount * (1 - e.xp / 100)));
+    if (e.xp > e.peak) e.peak = e.xp;
+  }
+
+  /** Crea o completa el pool (idempotente). Conserva todo lo existente. */
+  function ensurePool(state) {
+    if (!state || !state.career || !state.player) return null;
+    var hp = state.career.heroPool;
+    if (!hp || typeof hp !== 'object' || !hp.h) hp = state.career.heroPool = { v: POOL_V, h: {}, roles: {}, patches: [] };
+    if (!hp.roles) hp.roles = {};
+    if (!Array.isArray(hp.patches)) hp.patches = [];
+    hp.v = POOL_V;
+    var p = state.player, role = p.role || 'mid';
+    if (!FOCUS[p.heroFocus]) p.heroFocus = 'balanced';
+    if (!hp.roles[role]) {
+      hp.roles[role] = 1;
+      var base = (p.attrs && p.attrs.pool) || 40;
+      var r = new DCS.rng.Rng(String(state.seed) + '|HPOOL|' + role, 0);
+      poolForPosition(role).forEach(function (h) {
+        var xp = hpRound(Math.max(3, Math.min(45, base * 0.35 + r.gauss(0, 6))));
+        if (!hp.h[h.id]) hp.h[h.id] = { xp: xp, peak: xp, last: 0 };
+      });
+      ensurePreferred(state).forEach(function (id) {
+        var e = hp.h[id] || (hp.h[id] = { xp: 0, peak: 0, last: 0 });
+        var sig = hpRound(Math.max(40, Math.min(80, base * 0.6 + 12)));
+        if (e.xp < sig) { e.xp = sig; if (e.peak < sig) e.peak = sig; }
+      });
+    }
+    /* guardados con historial: las partidas oficiales ya jugadas cuentan */
+    if (!hp.statsSeeded) {
+      hp.statsSeeded = 1;
+      var bag = state.career.heroStats || {};
+      Object.keys(bag).forEach(function (id) {
+        if (!BY_ID[id] || !bag[id] || !(bag[id].maps > 0)) return;
+        var e = hp.h[id] || (hp.h[id] = { xp: 5, peak: 5, last: 0 });
+        for (var i = 0; i < Math.min(bag[id].maps, 200); i++) learnStep(e, LEARN_OFFICIAL * learnMul(p));
+      });
+    }
+    return hp;
+  }
+
+  function focusOf(state) {
+    var f = state && state.player && state.player.heroFocus;
+    return FOCUS[f] ? f : 'balanced';
+  }
+
+  /** Héroes del rol actual ordenados por xp (con la comodidad del parche). */
+  function poolList(state, year) {
+    var hp = ensurePool(state);
+    if (!hp) return [];
+    var meta = metaFor(state.seed, year != null ? year : state.year);
+    var sig = ensurePreferred(state);
+    return poolForPosition(state.player.role).map(function (h) {
+      var e = hp.h[h.id] || { xp: 0, peak: 0, last: 0 };
+      var tier = meta.tier(h.id), isSig = sig.indexOf(h.id) >= 0;
+      return { id: h.id, xp: e.xp, peak: e.peak, last: e.last, meta: tier, signature: isSig,
+        comfort: e.xp + tier * META_STEP + (isSig ? SIGNATURE_BONUS : 0) };
+    }).sort(function (a, b) { return b.xp - a.xp || a.id - b.id; });
+  }
+
+  /** Perfil: top (media de los 3 mejores), depth (≥45), spec 0..1 y etiqueta. */
+  function profile(state, year) {
+    var list = poolList(state, year);
+    if (!list.length) return null;
+    var top = (list[0].xp + (list[1] || list[0]).xp + (list[2] || list[0]).xp) / 3;
+    var rest = list.slice(3, 10), restAvg = rest.length ? rest.reduce(function (s, x) { return s + x.xp; }, 0) / rest.length : 0;
+    var depth = list.filter(function (x) { return x.xp >= 45; }).length; /* héroes jugables en competición */
+    var spec = Math.max(0, Math.min(1, (top - restAvg) / 50));
+    var label = spec >= 0.75 ? 'specialist' : (depth >= 7 && spec < 0.45 ? 'generalist' : 'flexible');
+    return { top: hpRound(top), depth: depth, spec: Math.round(spec * 100) / 100, label: label, focus: focusOf(state) };
+  }
+
+  /* El rival lee al especialista: el ban de su firma es más probable. */
+  function banChance(spec) { return Math.min(0.5, 0.10 + 0.35 * spec); }
+
+  /** Draft de un mapa (rng propio, 3 tiradas siempre). */
+  function draft(state, rng, year) {
+    var list = poolList(state, year), prof = profile(state, year);
+    if (!list.length) return null;
+    var byComfort = list.slice().sort(function (a, b) { return b.comfort - a.comfort || a.id - b.id; });
+    var pb = banChance(prof.spec), banned = [];
+    if (rng.chance(pb)) banned.push(byComfort[0].id);
+    if (rng.chance(pb * 0.5)) banned.push(byComfort[banned.length].id);
+    var avail = byComfort.filter(function (x) { return banned.indexOf(x.id) < 0; }).slice(0, 4);
+    /* no siempre se juega el mejor: el draft del equipo manda */
+    var w = avail.map(function (x) { return Math.max(1, x.comfort) * Math.max(1, x.comfort); });
+    var tot = w.reduce(function (s, x) { return s + x; }, 0), roll = rng.float() * tot, k = 0;
+    while (k < avail.length - 1 && roll >= w[k]) { roll -= w[k]; k++; }
+    return { heroId: avail[k].id, comfort: Math.max(0, Math.min(108, avail[k].comfort)), banned: banned };
+  }
+
+  /** Mapa oficial jugado con un héroe. */
+  function learnMap(state, heroId, year) {
+    var hp = ensurePool(state);
+    if (!hp || heroId == null || !BY_ID[heroId]) return;
+    var e = hp.h[heroId] || (hp.h[heroId] = { xp: 5, peak: 5, last: 0 });
+    learnStep(e, LEARN_OFFICIAL * learnMul(state.player));
+    e.last = year != null ? year : state.year;
+  }
+
+  /** Cierre de pretemporada: parche, desgaste y horas del plan. Una vez por año. */
+  function seasonTick(state, hours, year) {
+    var hp = ensurePool(state);
+    if (!hp) return null;
+    year = year != null ? year : state.year;
+    if (hp.tickYear === year) return hp;
+    var meta = metaFor(state.seed, year);
+    if (!hp.patches.length || hp.patches[hp.patches.length - 1].v !== meta.version) {
+      hp.patches.push({ v: meta.version, year: year });
+      if (hp.patches.length > 30) hp.patches.splice(0, hp.patches.length - 30);
+    }
+    var sig = ensurePreferred(state);
+    Object.keys(hp.h).forEach(function (id) {
+      var e = hp.h[id];
+      if (!e || e.last >= year - 1 || e.xp <= 0) return;
+      var d = sig.indexOf(Number(id)) >= 0 ? DECAY / 2 : DECAY;
+      e.xp = hpRound(Math.max(e.peak * DECAY_FLOOR, e.xp * (1 - d)));
+    });
+    hours = hours || {};
+    var mul = learnMul(state.player), F = FOCUS[focusOf(state)];
+    var list = poolList(state, year);
+    /* reparto √N: abarcar más cuesta, pero menos que dividir a partes iguales */
+    function train(targets, budget, k) {
+      if (!targets.length || !(budget > 0)) return;
+      targets.forEach(function (x) { var e = hp.h[x.id]; learnStep(e, budget / Math.sqrt(targets.length) * k * mul); e.last = year; });
+    }
+    /* héroes: el foco decide cuántos */
+    train(list.slice(0, F.n), (hours.heroes || 0) * 3, F.k);
+    /* ranked: lo que pide el parche (adaptación al meta) */
+    train(list.filter(function (x) { return x.meta > 0; }).slice(0, 4), (hours.ranked || 0) * 1.2, 1);
+    /* scrims: el pool que el equipo practica */
+    train(list.slice(0, 6), (hours.scrims || 0) * 1.0, 1);
+    hp.tickYear = year;
+    return hp;
+  }
+
+  function setFocus(state, focus) {
+    if (!FOCUS[focus] || !state || !state.player) return false;
+    state.player.heroFocus = focus;
+    return true;
+  }
+
+  /** Lo que el scouting rival ve del jugador. */
+  function scoutReport(state, year) {
+    var prof = profile(state, year);
+    if (!prof) return null;
+    var best = poolList(state, year).sort(function (a, b) { return b.comfort - a.comfort || a.id - b.id; })[0];
+    return { label: prof.label, heroId: best.id, banPct: Math.round(banChance(prof.spec) * 100) };
+  }
+
+  /* NPC: tres firmas estables por id; encaje con el parche −1..+1 */
+  function npcMetaFit(m, seed, year) {
+    if (!m || m.isPlayer) return 0;
+    var pool = poolForPosition(m.role).slice(), r = new DCS.rng.Rng('npc|' + m.id + '|SIG', 0), meta = metaFor(seed, year), s = 0;
+    for (var i = 0; i < 3 && pool.length; i++) s += meta.tier(pool.splice(r.int(0, pool.length - 1), 1)[0].id);
+    return s / 3;
+  }
+
   DCS.data = DCS.data || {};
   DCS.data.HEROES = HEROES;
   DCS.data.HERO_BY_ID = BY_ID;
@@ -9412,7 +9658,19 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     ensureStats: ensureStats,
     ensurePreferred: ensurePreferred,
     preferredHeroes: preferredHeroes,
-    hasPreferred: hasPreferred
+    hasPreferred: hasPreferred,
+    /* HERO-01 */
+    POOL_CFG: { FOCUS: FOCUS, LEARN_OFFICIAL: LEARN_OFFICIAL, SIGNATURE_BONUS: SIGNATURE_BONUS, META_STEP: META_STEP, DECAY: DECAY, DECAY_FLOOR: DECAY_FLOOR },
+    metaFor: metaFor,
+    ensurePool: ensurePool,
+    poolList: poolList,
+    poolProfile: profile,
+    draft: draft,
+    learnMap: learnMap,
+    seasonTick: seasonTick,
+    setFocus: setFocus,
+    scoutReport: scoutReport,
+    npcMetaFit: npcMetaFit
   };
 })(window.DCS = window.DCS || {});
 
@@ -9521,21 +9779,27 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     /* el jugador influye en el resultado según el peso de su rol */
     var role = DCS.data.ROLES[p.role];
     var indiv = (level - DCS.engine.player.effectiveLevel(p, team)) * role.impact * 0.55;
-    /* (teamLevel + indiv) + momentum + gauss: misma suma y tiradas que antes */
+    /* HERO-01: draft antes del mapa (rng propio); la comodidad con el héroe
+       del protagonista entra como dominio del lado (40 % de la diferencia sobre
+       42, la firma de un debutante: aprender suma, empezar no resta) */
+    var us = ctx.us, pick = ctx.pickHero ? ctx.pickHero() : null;
+    if (pick) us = Object.assign({}, us, { mastery: ((us && typeof us.mastery === 'number') ? us.mastery : 50) + (pick.comfort - 42) * 0.4 });
     var core = simulateTeamMap(rng, {
       teamLevel: teamLevel + indiv, oppLevel: oppLevel,
       momentum: ctx.momentum, prestige: ctx.prestige, mods: mods,
-      us: ctx.us, them: ctx.them
+      us: us, them: ctx.them
     });
     var win = core.win;
     var statLvl = (mods && mods.lvlShiftStat) ? U.clamp(level + mods.lvlShiftStat, 1, 99) : level;
 
-    return {
+    var res = {
       win: win,
       level: level,
       pWin: core.pWin,
       line: statLine(state, rng, statLvl, win, { teamLevel: teamLevel, varMul: ctx.varMul })
     };
+    if (pick) { res.heroId = pick.heroId; res.hc = Math.round(pick.comfort); if (pick.banned.length) res.bans = pick.banned; }
+    return res;
   }
 
   /**
@@ -9652,7 +9916,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       varMul: ctx.varMul,
       prestige: ctx.prestige,
       mods: mods,
-      us: ctx.us, them: ctx.them
+      us: ctx.us, them: ctx.them,
+      pickHero: ctx.pickHero ? function () { return ctx.pickHero(open.maps.length); } : null
     });
     open.maps.push(res);
     if (res.win) { open.mapsWon++; open.momentum = U.clamp((open.momentum || 0) + 1.1, -2.6, 2.6); }
@@ -9673,7 +9938,9 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
    * de mapas para que el llamante acumule estadísticas.
    */
   function simulateSeries(state, rng, ctx) {
+    var mapIdx = 0;
     return runSeries(ctx.format, function (momentum) {
+      var i = mapIdx++;
       return simulateMap(state, rng, {
         team: ctx.team,
         teamLevel: ctx.teamLevel,
@@ -9681,7 +9948,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         momentum: momentum,
         varMul: ctx.varMul,
         prestige: ctx.prestige,
-        us: ctx.us, them: ctx.them
+        us: ctx.us, them: ctx.them,
+        pickHero: ctx.pickHero ? function () { return ctx.pickHero(i); } : null
       });
     });
   }
@@ -10186,6 +10454,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     p.form = U.clamp(p.form + fx.form, 5, 98);
     p.morale = U.clamp(p.morale + fx.morale, 3, 100);
     if (team && fx.synergy) team.synergy = U.clamp(team.synergy + fx.synergy, 10, 96);
+    /* HERO-01: parche del año, desgaste por desuso y horas de ranked/scrims/héroes */
+    if (DCS.engine.heroes && DCS.engine.heroes.seasonTick) DCS.engine.heroes.seasonTick(state, TRAINING_PLANS[fx.plan], state.year);
     s.training = fx;
     return fx;
   }
@@ -10499,11 +10769,17 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     var W = DCS.engine.world;
     var sideRef = live.open ? live.open.oppRef : (opponent && typeof opponent === 'object' ? opponent : oppRef(live, oppIndex || 0));
     var us = W.teamSide(state, team), them = sideRef && sideRef.id != null ? W.teamSide(state, W.getTeam(state, sideRef.id)) : null;
+    /* HERO-01: draft por mapa con rng propio (igual en serie entera y mapa a mapa) */
+    var H = DCS.engine.heroes;
+    var pickHero = H && H.draft && state.player ? function (mapIdx) {
+      return H.draft(state, new DCS.rng.Rng(String(live.seedKey) + '|HERO|' + live.templateId + '|' + live.year + '|' +
+        live.seriesPlayed + '|' + mapIdx, 0), live.year);
+    } : null;
     if (!live.open && !pause && !DEC.planActive(live.plan)) {
       /* camino clásico: mismas tiradas y en el mismo orden que mapa a mapa */
       r = DCS.engine.match.simulateSeries(state, rng, {
         team: team, teamLevel: live.teamLevel, oppLevel: oppLevel, format: format,
-        prestige: (tpl && tpl.prestige) || live.prestige || null, us: us, them: them
+        prestige: (tpl && tpl.prestige) || live.prestige || null, us: us, them: them, pickHero: pickHero
       });
     } else {
       if (!live.open) {
@@ -10523,7 +10799,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         var rm = DEC.resolveMods(op, live.plan, style, decRng);
         sr = DCS.engine.match.stepOpenSeries(state, rng, op, {
           team: team, teamLevel: op.teamLevel, prestige: (tpl && tpl.prestige) || live.prestige || null, mods: rm.mods,
-          us: us, them: them
+          us: us, them: them, pickHero: pickHero
         });
         if (rm.mods) { op.maps[op.maps.length - 1].ev = rm.events; op.dec = true; }
         op.lastDraft = rm.mods && live.plan.draft && live.plan.draft !== 'auto' ? live.plan.draft : null;
@@ -10538,8 +10814,9 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     var mmrDeltaTotal = 0;
     r.maps.forEach(function (m, mi) {
       if (DCS.engine.heroes && DCS.engine.heroes.pickForMap) {
-        m.heroId = DCS.engine.heroes.pickForMap(state, rng, state.player && state.player.role);
+        if (m.heroId == null) m.heroId = DCS.engine.heroes.pickForMap(state, rng, state.player && state.player.role);
         DCS.engine.heroes.record(state, m.heroId, m.win, state.player && state.player.role);
+        if (DCS.engine.heroes.learnMap) DCS.engine.heroes.learnMap(state, m.heroId, live.year);
       }
       DCS.engine.stats.add(live.acc, m.line, m.win);
       if (DCS.engine.player && DCS.engine.player.applyMapMmr) {
@@ -16047,6 +16324,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     if (DCS.engine.heroes && DCS.engine.heroes.ensureStats) DCS.engine.heroes.ensureStats(state);
     /* heroStats por rol: aditivo e idempotente; VERSION sigue en 6 porque migrate corre en cada load. */
     if (state.career && DCS.engine.heroes && DCS.engine.heroes.migrateRoles) DCS.engine.heroes.migrateRoles(state);
+    /* HERO-01: pool de héroes (y foco por defecto) aditivo e idempotente; heroStats no se toca */
+    if (state.career && state.player && DCS.engine.heroes && DCS.engine.heroes.ensurePool) DCS.engine.heroes.ensurePool(state);
     if (DCS.engine.inbox && DCS.engine.inbox.ensure) DCS.engine.inbox.ensure(state);
     if (state.career && !state.career.highlights) state.career.highlights = [];
     if (state.career && typeof state.career.declineStreak !== 'number') state.career.declineStreak = 0;
@@ -16386,6 +16665,14 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     setTrainingPlan: function (planId) {
       var s = game.state;
       if (!s || !DCS.engine.progression.setTrainingPlan(s, planId)) return false;
+      game.persist();
+      return true;
+    },
+
+    /* HERO-01: foco del hero pool; misma ventana que el plan (cuenta al cerrar la pretemporada) */
+    setHeroFocus: function (focus) {
+      var s = game.state;
+      if (!s || !DCS.engine.progression.planWindow(s) || !DCS.engine.heroes.setFocus(s, focus)) return false;
       game.persist();
       return true;
     },
@@ -19062,6 +19349,20 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         (fx ? trainingFx(fx, !!team) : '') +
         '<p class="muted small">' + c.esc(t('training.changeNext')) + '</p>';
     }
+    /* HERO-01: foco del hero pool */
+    var foc = p.heroFocus || 'balanced', open = DCS.engine.progression.planWindow(state);
+    body += '<div class="kv-block" style="padding:8px 0;border-top:1px solid var(--line,rgba(255,255,255,.08))">' +
+      '<strong>' + c.esc(t('heroPool.focusTitle')) + '</strong>' +
+      '<div class="dec-opts" role="group" aria-label="' + c.esc(t('heroPool.focusTitle')) + '">' +
+      ['specialist', 'balanced', 'generalist'].map(function (f) {
+        return open
+          ? '<button type="button" class="btn btn-sm' + (f === foc ? ' btn-primary' : ' btn-ghost') + '" data-action="hero-focus" data-value="' + f +
+            '" aria-pressed="' + (f === foc ? 'true' : 'false') + '">' + c.esc(t('heroPool.focus.' + f + '.name')) + '</button>'
+          : (f === foc ? '<span>' + c.esc(t('heroPool.focus.' + f + '.name')) + '</span>' : '');
+      }).join('') + '</div>' +
+      '<div class="small">' + c.esc(t('heroPool.focus.' + foc + '.goal')) + '</div>' +
+      (open ? '' : '<p class="muted small">' + c.esc(t('heroPool.focusLocked')) + '</p>') +
+      '</div>';
     return c.card({ collapsible: 'entrenamiento', title: t('training.title'), subtitle: t('training.subtitle'), body: body });
   };
 
@@ -19706,6 +20007,13 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     var styleTxt = t('dec.style.' + style, null, { early: 'juego temprano', late: 'juego tardío', balanced: 'juego equilibrado' }[style]);
     var html = '<p class="dec-scout">' + c.esc(t('dec.scout', { team: oppName || '—', style: styleTxt },
       'Scouting: ' + (oppName || '—') + ' suele apostar por un ' + styleTxt + '.')) + '</p>';
+    /* HERO-01: lo que el rival sabe de tu hero pool (riesgo de ban de tu mejor héroe) */
+    var HS = DCS.engine.heroes, gs = DCS.game.state;
+    var sr = HS && HS.scoutReport && gs && gs.player ? HS.scoutReport(gs, live.year) : null;
+    if (sr) {
+      var srHero = HS.get(sr.heroId);
+      html += '<p class="dec-scout">' + c.esc(t('heroPool.scout', { label: t('heroPool.profile.' + sr.label), hero: srHero ? srHero.localized_name : '—', pct: sr.banPct })) + '</p>';
+    }
     function group(key, labelKey, labelFb, opts, descKey) {
       var cur = plan[key] || 'auto';
       var lbl = t(labelKey, null, labelFb);
@@ -20357,6 +20665,28 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   };
 
 
+  /* HERO-01: dominio por héroe del rol, parche y perfil (solo lectura) */
+  function heroPoolBlock(state) {
+    var H = DCS.engine.heroes;
+    if (!H || !H.poolList || !state.player) return '';
+    var list = H.poolList(state).slice(0, 6), prof = H.poolProfile(state);
+    if (!list.length || !prof) return '';
+    var patch = H.metaFor(state.seed, state.year).version;
+    var rows = list.map(function (x) {
+      var hero = H.get(x.id), name = hero ? hero.localized_name : ('#' + x.id);
+      var tags = [];
+      if (x.signature) tags.push('★ ' + t('heroPool.signature'));
+      if (x.meta > 0) tags.push('▲ ' + t('heroPool.metaUp'));
+      else if (x.meta < 0) tags.push('▼ ' + t('heroPool.metaDown'));
+      return '<div class="kv"><span>' + c.esc(name) + (tags.length ? ' <small class="muted">' + c.esc(tags.join(' · ')) + '</small>' : '') +
+        '</span><span>' + Math.round(x.xp) + '</span></div>';
+    }).join('');
+    return '<div class="mt"><div class="kv"><strong>' + c.esc(t('heroPool.title')) + ' · ' + c.esc(t('heroPool.mastery')) + '</strong>' +
+      '<span class="muted small">' + c.esc(t('heroPool.patch', { v: patch })) + '</span></div>' +
+      '<div class="muted small">' + c.esc(t('heroPool.profileLine', { label: t('heroPool.profile.' + prof.label), depth: prof.depth, top: Math.round(prof.top) })) + '</div>' +
+      rows + '<p class="muted small mt">' + c.esc(t('heroPool.note')) + '</p></div>';
+  }
+
   S.topHeroesCard = function (state) {
     var top = (DCS.engine.heroes && DCS.engine.heroes.topThree)
       ? DCS.engine.heroes.topThree(state) : [];
@@ -20368,7 +20698,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       return c.card({
         title: t('heroes.topThree'),
         meta: roleMeta,
-        body: c.empty(t(any ? 'heroes.emptyRole' : 'heroes.empty')),
+        body: c.empty(t(any ? 'heroes.emptyRole' : 'heroes.empty')) + heroPoolBlock(state),
         delay: 90
       });
     }
@@ -20393,7 +20723,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     return c.card({
       title: t('heroes.topThree'),
       meta: roleMeta,
-      body: '<div class="hero-top-list">' + rows + '</div>',
+      body: '<div class="hero-top-list">' + rows + '</div>' + heroPoolBlock(state),
       delay: 90
     });
   };
@@ -22534,6 +22864,11 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         case 'training-plan':
           if (DCS.game.setTrainingPlan(value)) app.render();
           else app.toast(DCS.t('training.locked'));
+          return;
+
+        case 'hero-focus':
+          if (DCS.game.setHeroFocus(value)) app.render();
+          else app.toast(DCS.t('heroPool.focusLocked'));
           return;
 
         case 'select-tour': {
