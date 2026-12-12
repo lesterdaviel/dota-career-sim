@@ -112,7 +112,10 @@ function play(seed, role, years) {
       continue;
     }
     const o = E.season.advance(s);
-    if (o && o.blocked && o.reason === 'offers' && s.offers.length) { E.market.acceptOffer(s, s.offers.slice().sort((a, b) => b.salary - a.salary)[0]); s.offers = []; }
+    if (o && o.blocked && o.reason === 'offers' && s.offers.length) {
+      const bySal = s.offers.slice().sort((a, b) => b.salary - a.salary);
+      E.market.acceptOffer(s, bySal.find(x => x.role === role) || bySal[0]); s.offers = [];
+    }
   }
   return { s, maps };
 }
@@ -120,6 +123,7 @@ function play(seed, role, years) {
   ROLES.forEach(role => {
     const { s, maps } = play('POS-' + role, role, 3);
     const acc = s.career.acc;
+    ok(s.player.role === role, 'P6: ' + role + ' cambió de posición');
     ok(acc.maps > 0, 'P6: ' + role + ' sin mapas oficiales');
     ok(acc.peN === acc.maps, 'P6: ' + role + ' mapas sin evaluar (' + acc.peN + '/' + acc.maps + ')');
     ok((acc.mvps || 0) <= acc.wins, 'P6: ' + role + ' más MVP que victorias');

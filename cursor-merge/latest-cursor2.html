@@ -8655,6 +8655,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       });
       recordTierYear(world, year);
       ensureRanking(world, year);
+      ensureWorldContracts(world, year - 1);
       return world;
     }
     /* Solo sin catálogo (nunca en el juego real, que siempre carga
@@ -8668,6 +8669,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     });
     recordTierYear(world, year);
     ensureRanking(world, year);
+    ensureWorldContracts(world, year - 1);
     return world;
   }
 
@@ -8843,6 +8845,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
           team.roster.forEach(function (m) { if (!m.isPlayer) held[m.role] = true; });
           var role = D.ROLE_LIST.filter(function (r) { return !held[r]; })[0] || team.roster[i].role;
           team.roster[i] = makeNpc(rng, state.world, team.region, role, team.quality);
+          assignNpcContract(team.roster[i], team, state.year);
         }
       }
       team.hasPlayer = false;
@@ -8855,6 +8858,225 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     return reason;
   }
 
+  /* ------------------------------------------------------------
+     WORLD-AI-01: mercado IA de las organizaciones NPC.
+     Sin mercado paralelo: contratos, presupuesto y cláusula salen de
+     DCS.engine.contracts (su <script> va después; se lee al ejecutar).
+     Cada club decide por necesidad de rol, presupuesto (budgetCap de su
+     tier y recursos), valor (rating + potencial si es joven, menos
+     química por llegar de fuera) y región. Determinista por el rng.
+     ------------------------------------------------------------ */
+  var FA_MAX = 40, TRANSFERS_MAX = 120;
+  /* lo que pide un NPC al año según su nivel (cualquier club) */
+  var NPC_ASK = [[30, 3000], [56, 20000], [71, 56000], [86, 96000], [97, 118000]];
+  var LOYALTY = 1.25;   /* renovar: acepta rebaja hasta el techo si pide ≤ techo × 1,25 */
+
+  function ensureTransferState(world) {
+    if (!Array.isArray(world.freeAgents)) world.freeAgents = [];
+    if (!Array.isArray(world.transfers)) world.transfers = [];
+  }
+
+  function npcAsk(m) {
+    var P = NPC_ASK, r = m.rating;
+    if (r <= P[0][0]) return P[0][1];
+    for (var i = 1; i < P.length; i++) {
+      if (r <= P[i][0]) {
+        var a = P[i - 1], b = P[i];
+        return Math.round((a[1] + (b[1] - a[1]) * (r - a[0]) / (b[0] - a[0])) / 500) * 500;
+      }
+    }
+    return P[P.length - 1][1];
+  }
+
+  /* valor para un club; `region` dada = llega de fuera (cuesta química) */
+  function npcValue(m, team, region) {
+    var v = m.rating + (m.age <= 24 ? ((m.potential || m.rating) - m.rating) * 0.3 : 0);
+    if (region !== undefined) v -= 2 + (team && region !== team.region ? 2 : 0);
+    return v;
+  }
+
+  /* contrato válido para contracts.validate(c, team, 0): salario = lo que
+     pide, sin pasar del techo del club; años 1-3 estables por id */
+  function assignNpcContract(m, team, signedYear) {
+    var K = DCS.engine.contracts;
+    if (!K || !m || m.isPlayer) return m;
+    var y = K.RULES.years;
+    m.contract = {
+      salary: Math.max(500, Math.min(npcAsk(m), K.budgetCap(team, 0))),
+      years: m.age >= 31 ? y[0] : y[0] + hash32(m.id + '|' + signedYear) % (y[1] - y[0] + 1),
+      signedYear: signedYear
+    };
+    return m;
+  }
+
+  /* todo NPC con contrato válido; si el club perdió presupuesto (descenso,
+     recursos), el salario se ajusta a su techo. Idempotente. */
+  function ensureWorldContracts(world, signedYear) {
+    var K = DCS.engine.contracts;
+    if (!K || !world || !world.teams) return;
+    world.teams.forEach(function (t) {
+      (t && t.roster || []).forEach(function (m) {
+        if (!m || m.isPlayer) return;
+        var c = m.contract;
+        if (!c || typeof c !== 'object' || K.validate(c, null, 0).length) { assignNpcContract(m, t, signedYear); return; }
+        var cap = K.budgetCap(t, 0);
+        if (c.salary > cap) c.salary = cap;
+      });
+    });
+  }
+
+  function ensureNpcContracts(state) {
+    if (state && state.world) ensureWorldContracts(state.world, (typeof state.year === 'number' ? state.year : 0) - 1);
+  }
+
+  function logMove(world, e) {
+    world.transfers.push(e);
+    if (world.transfers.length > TRANSFERS_MAX) world.transfers.splice(0, world.transfers.length - TRANSFERS_MAX);
+  }
+
+  function signNpc(state, team, m, reason, extra) {
+    assignNpcContract(m, team, state.year);
+    var e = { year: state.year, teamId: team.id, role: m.role, out: null, in: m.id, nick: m.nick, reason: reason, salary: m.contract.salary };
+    for (var k in extra || {}) e[k] = extra[k];
+    logMove(state.world, e);
+    return m;
+  }
+
+  /* retire: deja el juego; release: al pool de agentes libres */
+  function releaseNpc(state, team, m, reason) {
+    logMove(state.world, { year: state.year, teamId: team.id, role: m.role, out: m.id, in: null, nick: m.nick, reason: reason, salary: 0 });
+    delete m.contract;
+    delete m.retiring;
+    if (reason === 'release') { m.region = team.region; state.world.freeAgents.push(m); }
+  }
+
+  /* mejor por valor; otra región solo si no hay candidato local */
+  function pickBest(list, team) {
+    var local = list.filter(function (x) { return x.region === team.region; });
+    var best = null;
+    (local.length ? local : list).forEach(function (x) {
+      var v = npcValue(x.m, team, x.region);
+      if (!best || v > best.v || (v === best.v && x.m.id < best.x.m.id)) best = { x: x, v: v };
+    });
+    return best && best.x;
+  }
+
+  function purgeFreeAgents(world) {
+    world.freeAgents = world.freeAgents.filter(function (m) { return !m.retiring && m.age <= 33; })
+      .sort(function (a, b) { return npcValue(b) - npcValue(a) || (a.id < b.id ? -1 : 1); })
+      .slice(0, FA_MAX);
+  }
+
+  /* cubre `role` en `team`: agente libre asequible y a su nivel →
+     fichaje con cláusula (1 por club y año, de un club sin protagonista
+     de su división o inferior; el vendedor repone sin fichar) →
+     prueba/canterano. Devuelve el NPC ya contratado. */
+  function recruitNpc(state, team, role, rng, ctx) {
+    var world = state.world, K = DCS.engine.contracts;
+    ctx = ctx || { bought: {}, sold: {} };
+    ensureTransferState(world);
+    /* listón: a la altura de su tier; techo: quien está muy por encima
+       del proyecto (calidad de la plantilla + 8) no firma por él */
+    var cap = K.budgetCap(team, 0), thr = tierQualityMean(team.tier, team.region) - 6, top = Math.max(team.quality, thr) + 8;
+    var fits = function (m, region) {
+      var v = npcValue(m, team, region);
+      return m.role === role && !m.retiring && npcAsk(m) <= cap && v >= thr && v <= top;
+    };
+    var fa = pickBest(world.freeAgents.filter(function (m) { return fits(m, m.region); })
+      .map(function (m) { return { m: m, region: m.region }; }), team);
+    if (fa) {
+      world.freeAgents.splice(world.freeAgents.indexOf(fa.m), 1);
+      delete fa.m.region;
+      return signNpc(state, team, fa.m, 'freeAgent');
+    }
+    if (!ctx.noTransfer && !team.hasPlayer && !ctx.bought[team.id]) {
+      var list = [];
+      world.teams.forEach(function (o) {
+        if (o === team || o.hasPlayer || o.tier < team.tier || ctx.sold[o.id]) return;
+        o.roster.forEach(function (m) {
+          /* quien acaba de firmar este verano no se traspasa */
+          if (!m.isPlayer && m.contract && m.contract.years > 0 && m.contract.signedYear !== state.year && fits(m, o.region)) list.push({ m: m, region: o.region, src: o });
+        });
+      });
+      var tr = pickBest(list, team);
+      if (tr) {
+        ctx.bought[team.id] = ctx.sold[tr.src.id] = true;
+        var j = tr.src.roster.indexOf(tr.m);
+        signNpc(state, team, tr.m, 'transfer', { from: tr.src.id, buyout: K.buyout(tr.m.contract, state.year) });
+        tr.src.roster[j] = recruitNpc(state, tr.src, role, rng, { bought: ctx.bought, sold: ctx.sold, noTransfer: true });
+        return tr.m;
+      }
+    }
+    return signNpc(state, team, makeNpc(rng, world, team.region, role, team.quality + rng.gauss(0, 4)), 'tryout');
+  }
+
+  function npcMarket(state, rng) {
+    var world = state.world, year = state.year, K = DCS.engine.contracts;
+    if (!K) return;
+    ensureTransferState(world);
+    ensureWorldContracts(world, year - 1);
+    purgeFreeAgents(world);
+    var ctx = { bought: {}, sold: {} };
+    /* pasa la temporada: el año de la firma no cuenta (como el jugador) */
+    world.teams.forEach(function (t) {
+      t.roster.forEach(function (m) { if (!m.isPlayer && m.contract.signedYear !== year) m.contract.years--; });
+    });
+    /* deciden primero los clubes de más tier y reputación */
+    var order = world.teams.slice().sort(function (a, b) {
+      return a.tier - b.tier || b.reputation - a.reputation || (a.id < b.id ? -1 : 1);
+    });
+    order.forEach(function (team) {
+      var cap = K.budgetCap(team, 0), mean = tierQualityMean(team.tier, team.region);
+      for (var i = 0; i < team.roster.length; i++) {
+        var m = team.roster[i];
+        if (m.isPlayer) continue;
+        if (m.retiring) {
+          releaseNpc(state, team, m, 'retire');
+        } else if (m.contract.years > 0) {
+          continue;
+        } else if (npcAsk(m) <= cap * LOYALTY && npcValue(m, team) >= mean - 14) {
+          signNpc(state, team, m, 'renewal');
+          continue;
+        } else {
+          releaseNpc(state, team, m, 'release');
+        }
+        team.roster[i] = recruitNpc(state, team, m.role, rng, ctx);
+      }
+      /* titular claramente por debajo de su tier + agente libre mejor y
+         asequible → lo sustituye (uno por club y año; nunca con protagonista) */
+      if (team.hasPlayer) return;
+      var worst = -1;
+      team.roster.forEach(function (m, k) {
+        if (m.contract.signedYear === year || npcValue(m, team) >= mean - 10) return;
+        if (worst < 0 || npcValue(m, team) < npcValue(team.roster[worst], team)) worst = k;
+      });
+      if (worst < 0) return;
+      var cur = team.roster[worst];
+      var up = pickBest(world.freeAgents.filter(function (c) {
+        return c.role === cur.role && npcAsk(c) <= cap && npcValue(c, team, c.region) >= npcValue(cur, team) + 6;
+      }).map(function (c) { return { m: c, region: c.region }; }), team);
+      if (!up) return;
+      world.freeAgents.splice(world.freeAgents.indexOf(up.m), 1);
+      delete up.m.region;
+      releaseNpc(state, team, cur, 'release');
+      team.roster[worst] = signNpc(state, team, up.m, 'freeAgent');
+    });
+    purgeFreeAgents(world);
+  }
+
+  function ageNpc(m, rng) {
+    m.age++;
+    var delta;
+    if (m.age <= 21) delta = rng.gauss(3.6, 2.6);
+    else if (m.age <= 25) delta = rng.gauss(1.5, 2.2);
+    else if (m.age <= 28) delta = rng.gauss(0.2, 1.8);
+    else if (m.age <= 31) delta = rng.gauss(-1.4, 2.0);
+    else delta = rng.gauss(-3.2, 2.2);
+    m.rating = Math.round(U.clamp(m.rating + delta, 12, 97));
+    syncNpcModel(m);   /* progresión: atributos simulados siguen al rating y la edad */
+    if (m.age > 32 && rng.chance(0.28 + (m.age - 32) * 0.12)) m.retiring = true;
+  }
+
   /* Evolución anual del ecosistema ------------------------------ */
   function evolveWorld(state, rng, log) {
     var world = state.world;
@@ -8864,32 +9086,19 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
        antes del reset de points (sin rng, no toca tier) */
     rankSeasonClose(state);
     var replacements = [];
+    ensureTransferState(world);
+
+    /* NPCs (plantillas y agentes libres) envejecen y progresan o decaen */
+    world.teams.forEach(function (team) {
+      team.roster.forEach(function (m) { if (!m.isPlayer) ageNpc(m, rng); });
+    });
+    world.freeAgents.forEach(function (m) { ageNpc(m, rng); });
+
+    /* WORLD-AI-01: retiradas, renovaciones y fichajes decididos por club
+       (sustituye el reemplazo aleatorio del 16 % anual) */
+    npcMarket(state, rng);
 
     world.teams.forEach(function (team) {
-      /* NPCs envejecen y progresan o decaen */
-      team.roster.forEach(function (m) {
-        if (m.isPlayer) return;
-        m.age++;
-        var delta;
-        if (m.age <= 21) delta = rng.gauss(3.6, 2.6);
-        else if (m.age <= 25) delta = rng.gauss(1.5, 2.2);
-        else if (m.age <= 28) delta = rng.gauss(0.2, 1.8);
-        else if (m.age <= 31) delta = rng.gauss(-1.4, 2.0);
-        else delta = rng.gauss(-3.2, 2.2);
-        m.rating = Math.round(U.clamp(m.rating + delta, 12, 97));
-        syncNpcModel(m);   /* progresión: atributos simulados siguen al rating y la edad */
-        if (m.age > 32 && rng.chance(0.28 + (m.age - 32) * 0.12)) m.retiring = true;
-      });
-
-      /* Retiradas y fichajes NPC */
-      for (var i = 0; i < team.roster.length; i++) {
-        var m = team.roster[i];
-        if (m.isPlayer) continue;
-        if (m.retiring || (rng.chance(0.16) && !team.hasPlayer)) {
-          team.roster[i] = makeNpc(rng, world, team.region, m.role, team.quality + rng.gauss(0, 4));
-        }
-      }
-
       team.quality = rosterQuality(team);
       team.synergy = Math.round(U.clamp(team.synergy + rng.gauss(1.5, 7), 15, 95));
       team.resources = Math.round(U.clamp(team.resources + rng.gauss(0, 7) + (team.points > 60 ? 5 : -2), 3, 99));
@@ -8960,6 +9169,9 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         ? team.name + ' se disuelve y se refunda con una plantilla nueva en Tier ' + team.tier + '.'
         : team.name + ' cierra su división de Dota 2. ' + fresh.name + ' ocupa su lugar.');
     });
+    /* contratos de las plantillas nuevas (disolución/refundación) y
+       salarios al techo de quien ha perdido presupuesto o tier */
+    ensureWorldContracts(world, state.year);
     /* tier resultante = tier de la próxima temporada (incluye a los
        equipos nuevos por disolución) */
     recordTierYear(world, state.year + 1);
@@ -9318,6 +9530,11 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     npcModel: npcModel,
     syncNpcModel: syncNpcModel,
     ensureNpcModels: ensureNpcModels,
+    ensureNpcContracts: ensureNpcContracts,
+    assignNpcContract: assignNpcContract,
+    npcAsk: npcAsk,
+    npcValue: npcValue,
+    recruitNpc: recruitNpc,
     rosterQuality: rosterQuality,
     joinTeam: joinTeam,
     leaveTeam: leaveTeam,
@@ -17139,6 +17356,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       if (DCS.engine.world.ensureNpcModels) DCS.engine.world.ensureNpcModels(state);
       /* CORE-04b: jugador duplicado o rol repetido en guardados anteriores */
       if (DCS.engine.world.repairRosters) DCS.engine.world.repairRosters(state);
+      /* WORLD-AI-01: contrato a todo NPC (idempotente) */
+      if (DCS.engine.world.ensureNpcContracts) DCS.engine.world.ensureNpcContracts(state);
     }
     migrateContractTerms(state);
     if (!state.eventLog) state.eventLog = [];
