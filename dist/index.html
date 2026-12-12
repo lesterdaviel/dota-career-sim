@@ -6529,7 +6529,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     /* ---------------- Nivel 1 · clasificatoria abierta ----------------
        Puerta de entrada al circuito: no reparte dinero, reparte acceso. */
     t3_open: {
-      id: 't3_open', kind: 'qualifier', level: 'open', label: 'Open Qualifier',
+      id: 't3_open', real: false, kind: 'qualifier', level: 'open', label: 'Open Qualifier',
       regionKey: null,
       prestige: 2, tier: 3, field: 16, groupSeries: 2, format: 'bo1',
       playoff: 3, playoffFormat: 'bo3', prize: 0, regional: true, chance: 0.75,
@@ -6539,14 +6539,14 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
 
     /* ---------------- Nivel 2 · clasificatorias cerradas ---------------- */
     t2_qual: {
-      id: 't2_qual', kind: 'qualifier', level: 'closed', label: 'Closed Qualifier',
+      id: 't2_qual', real: false, kind: 'qualifier', level: 'closed', label: 'Closed Qualifier',
       prestige: 4, tier: 2, field: 12, groupSeries: 2, format: 'bo3',
       playoff: 3, playoffFormat: 'bo3', prize: 0, regional: true, chance: 0.85,
       qualSlots: 1,
       logo: null
     },
     ti_qual: {
-      id: 'ti_qual', kind: 'qualifier', level: 'closed',
+      id: 'ti_qual', real: false, kind: 'qualifier', level: 'closed',
       label: 'The International Regional Qualifier',
       prestige: 7, tier: 2, field: 12, groupSeries: 3, format: 'bo3',
       playoff: 3, playoffFormat: 'bo3', prize: 0, regional: true,
@@ -6560,7 +6560,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     /* ---------------- Nivel 3 · circuito regional ----------------
        Ingresos pequeños pero constantes: así se sobrevive antes de la élite. */
     t3_league: {
-      id: 't3_league', kind: 'league', level: 'regional', label: 'Liga regional División 2',
+      id: 't3_league', real: false, kind: 'league', level: 'regional', label: 'Liga regional División 2',
       regionKey: 'div2',
       prestige: 2, tier: 3, field: 8, groupSeries: 7, format: 'bo3',
       playoff: 2, playoffFormat: 'bo3', prizeRange: [20000, 50000], split: 'flat',
@@ -6568,7 +6568,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       logo: null
     },
     t3_online: {
-      id: 't3_online', kind: 'tournament', level: 'regional', label: 'Copa regional',
+      id: 't3_online', real: false, kind: 'tournament', level: 'regional', label: 'Copa regional',
       regionKey: 'openCup',
       prestige: 3, tier: 3, field: 8, groupSeries: 3, format: 'bo1',
       playoff: 3, playoffFormat: 'bo3', prizeRange: [20000, 50000], split: 'flat',
@@ -6576,7 +6576,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       logo: null
     },
     t2_league: {
-      id: 't2_league', kind: 'league', level: 'regional', label: 'Liga regional División 1',
+      id: 't2_league', real: false, kind: 'league', level: 'regional', label: 'Liga regional División 1',
       regionKey: 'div1',
       prestige: 4, tier: 2, field: 8, groupSeries: 7, format: 'bo3',
       playoff: 2, playoffFormat: 'bo3', prizeRange: [50000, 150000], split: 'flat',
@@ -6584,7 +6584,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       logo: null
     },
     t2_regional: {
-      id: 't2_regional', kind: 'tournament', level: 'regional', label: 'Campeonato regional',
+      id: 't2_regional', real: false, kind: 'tournament', level: 'regional', label: 'Campeonato regional',
       regionKey: 'cup',
       prestige: 5, tier: 2, field: 12, groupSeries: 4, format: 'bo2',
       playoff: 3, playoffFormat: 'bo3', prizeRange: [50000, 150000], split: 'flat',
@@ -6592,7 +6592,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       logo: null
     },
     t1_league: {
-      id: 't1_league', kind: 'league', level: 'regional', label: 'Liga regional de élite',
+      id: 't1_league', real: false, kind: 'league', level: 'regional', label: 'Liga regional de élite',
       regionKey: 'div1',
       prestige: 6, tier: 1, field: 8, groupSeries: 7, format: 'bo3',
       playoff: 2, playoffFormat: 'bo3', prizeRange: [120000, 260000], split: 'flat',
@@ -6602,7 +6602,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
 
     /* ---------------- Nivel 4 · Tier 2 internacional ---------------- */
     t2_intl: {
-      id: 't2_intl', kind: 'tournament', level: 't2', label: 'Torneo internacional Tier 2',
+      id: 't2_intl', real: false, kind: 'tournament', level: 't2', label: 'Torneo internacional Tier 2',
       prestige: 6, tier: 2, field: 12, groupSeries: 4, format: 'bo2',
       playoff: 3, playoffFormat: 'bo3', prizeRange: [100000, 250000], split: 'flat',
       regional: false, gated: true,
@@ -6612,13 +6612,13 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     /* ---------------- Nivel 5 · Tier 1 ----------------
        Plantillas antiguas: partidas guardadas pueden seguir apuntándolas. */
     t1_major: {
-      id: 't1_major', kind: 'international', level: 't1', label: 'Major',
+      id: 't1_major', real: false, kind: 'international', level: 't1', label: 'Major',
       prestige: 8, tier: 1, field: 16, groupSeries: 5, format: 'bo2',
       playoff: 4, playoffFormat: 'bo3', prize: 1000000, regional: false, gated: true,
       logo: null
     },
     t1_elite: {
-      id: 't1_elite', kind: 'elite', level: 't1', label: 'Invitational de élite',
+      id: 't1_elite', real: false, kind: 'elite', level: 't1', label: 'Invitational de élite',
       prestige: 9, tier: 1, field: 12, groupSeries: 4, format: 'bo2',
       playoff: 3, playoffFormat: 'bo3', prize: 1000000, regional: false, gated: true, invite: true,
       logo: null
@@ -6627,7 +6627,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     /* ---------------- Circuito internacional (series reales) ----------------
        logo queda preparado; no se inventa arte. */
     pgl_wallachia: {
-      id: 'pgl_wallachia', series: 'pgl_wallachia', kind: 'international', level: 't1',
+      id: 'pgl_wallachia', real: true, series: 'pgl_wallachia', kind: 'international', level: 't1',
       label: 'PGL Wallachia',
       prestige: 8, tier: 1, field: 16, groupSeries: 5, format: 'bo2',
       cut: 8, playoff: 3, playoffFormat: 'bo3', prize: 1000000, split: 'slam',
@@ -6637,7 +6637,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       logoAlt: 'Emblema de PGL Wallachia'
     },
     blast_slam: {
-      id: 'blast_slam', series: 'blast_slam', kind: 'elite', level: 't1',
+      id: 'blast_slam', real: true, series: 'blast_slam', kind: 'elite', level: 't1',
       label: 'BLAST Slam',
       prestige: 9, tier: 1, field: 12, groupSeries: 4, format: 'bo2',
       cut: 8, playoff: 3, playoffFormat: 'bo3', prize: 1000000, split: 'slam',
@@ -6647,7 +6647,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       logoAlt: 'Logo de BLAST Slam'
     },
     dreamleague: {
-      id: 'dreamleague', series: 'dreamleague', kind: 'international', level: 't1',
+      id: 'dreamleague', real: true, series: 'dreamleague', kind: 'international', level: 't1',
       label: 'DreamLeague',
       prestige: 8, tier: 1, field: 16, groupSeries: 5, format: 'bo2',
       cut: 8, playoff: 3, playoffFormat: 'bo3', prize: 1000000, regional: false, gated: true,
@@ -6656,7 +6656,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       logoAlt: 'Logo de DreamLeague'
     },
     esl_one: {
-      id: 'esl_one', series: 'esl_one', kind: 'international', level: 't1',
+      id: 'esl_one', real: true, series: 'esl_one', kind: 'international', level: 't1',
       label: 'ESL One',
       prestige: 8, tier: 1, field: 16, groupSeries: 5, format: 'bo2',
       cut: 8, playoff: 3, playoffFormat: 'bo3', prize: 1000000, split: 'slam',
@@ -6666,7 +6666,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       logoAlt: 'Logo de ESL One'
     },
     epl_masters: {
-      id: 'epl_masters', series: 'epl_masters', kind: 'international', level: 't2',
+      id: 'epl_masters', real: true, series: 'epl_masters', kind: 'international', level: 't2',
       label: 'EPL Masters II',
       prestige: 7, tier: 2, field: 12, groupSeries: 4, format: 'bo2',
       playoff: 3, playoffFormat: 'bo3', prizeRange: [100000, 250000], split: 'flat',
@@ -6678,7 +6678,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     /* ---------------- Nivel 6 · The International ----------------
        Bote variable cada edición: entre 3 y 8 millones. */
     ti: {
-      id: 'ti', series: 'ti', kind: 'ti', level: 'ti', label: 'The International',
+      id: 'ti', real: true, series: 'ti', kind: 'ti', level: 'ti', label: 'The International',
       prestige: 10, tier: 1, field: 16, groupSeries: 6, format: 'bo2',
       cut: 8, playoff: 3, playoffFormat: 'bo3', prizeRange: [3000000, 8000000], split: 'ti',
       regional: false, gated: true,
@@ -6935,6 +6935,24 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     return Math.round(val * (template.repMult || 1));
   }
 
+  /* Torneo real (serie con marca propia) o ficticio (nombre generado). */
+  function isRealEvent(template) {
+    return !!(template && template.real === true);
+  }
+
+  /* CAL-01: premio del equipo y reputación de un puesto, sin protagonista.
+     pool opcional (el bote ya fijado en la edición en vivo). */
+  function eventPayout(state, template, year, placement, pool) {
+    if (typeof pool !== 'number') pool = prizePoolFor(state, template, year);
+    var split = prizeSplitFor(template, placement);
+    return {
+      pool: pool,
+      split: split,
+      teamPrize: Math.round(pool * split),
+      rep: reputationFor(template, placement, template.field)
+    };
+  }
+
   /* Etiquetas de resultado según puesto y tipo de torneo */
   function resultLabel(placement, field, template) {
     var closed = template.level === 'closed';
@@ -6983,6 +7001,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   DCS.data.qualifyingSlots = qualifyingSlots;
   DCS.data.qualifiedAt = qualifiedAt;
   DCS.data.resultLabel = resultLabel;
+  DCS.data.isRealEvent = isRealEvent;
+  DCS.data.eventPayout = eventPayout;
 })(window.DCS = window.DCS || {});
 
 </script>
@@ -12063,15 +12083,16 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   function closeTournament(state, rng, live, team, template) {
     var placement = live.placement;
     var lv = D.levelOf(template);
-    var pool = typeof live.prizePool === 'number' ? live.prizePool : D.prizePoolFor(state, template, live.year);
-    var split = D.prizeSplitFor(template, placement);
-    var teamPrize = Math.round(pool * split);
+    var pay = D.eventPayout(state, template, live.year, placement, live.prizePool);
+    var pool = pay.pool;
+    var split = pay.split;
+    var teamPrize = pay.teamPrize;
     var share = contractShare(state);
     var playerPool = Math.round(teamPrize * share);
     var prize = Math.round(playerPool / D.ROSTER_SIZE);
     var qualified = D.qualifiedAt(template, placement);
     var bonus = contractBonus(state, template, placement, !!qualified);
-    var rep = D.reputationFor(template, placement, template.field);
+    var rep = pay.rep;
 
     var rankBefore = DCS.engine.world.rankOf(state, team.id);
     team.points += Math.round((template.prestige * 12) * U.clamp(1 - (placement - 1) / template.field, 0, 1));
@@ -12822,8 +12843,83 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     return plan;
   }
 
+  /* CAL-01: validación pura del catálogo (sin state ni rng). list: mapa
+     id → plantilla o array; por defecto el catálogo real. */
+  var FORMATS = { bo1: 1, bo2: 1, bo3: 1, bo5: 1 };
+  function validateTemplates(list) {
+    list = list || T;
+    var errors = [], seen = {};
+    var keys = Array.isArray(list) ? null : Object.keys(list);
+    var arr = keys ? keys.map(function (k) { return list[k]; }) : list;
+    arr.forEach(function (tpl, i) {
+      var id = (tpl && tpl.id) || ('#' + i);
+      function err(msg) { errors.push(id + ': ' + msg); }
+      if (!tpl || typeof tpl.id !== 'string') return err('sin id');
+      if (seen[id]) err('id duplicado');
+      seen[id] = 1;
+      if (keys && keys[i] !== id) err('clave ' + keys[i] + ' distinta del id');
+      if (!D.TOURNAMENT_LEVELS[tpl.level]) err('level inválido ' + tpl.level);
+      if (!FORMATS[tpl.format]) err('format inválido ' + tpl.format);
+      if (!FORMATS[tpl.playoffFormat]) err('playoffFormat inválido ' + tpl.playoffFormat);
+      var field = tpl.field;
+      if (!(field >= 2 && field % 1 === 0)) err('field inválido ' + field);
+      if (!(tpl.playoff >= 1 && tpl.playoff % 1 === 0)) err('playoff inválido ' + tpl.playoff);
+      var cut = tpl.cut || Math.pow(2, tpl.playoff);
+      if (!(cut <= field)) err('corte ' + cut + ' > field ' + field);
+      if (tpl.cut != null && tpl.cut !== Math.pow(2, tpl.playoff)) err('cut ' + tpl.cut + ' no es 2^playoff (' + Math.pow(2, tpl.playoff) + ')');
+      var gs = tpl.groupSeries || 0;
+      if (!(gs >= 0 && gs % 1 === 0 && gs <= 2 * (field - 1))) err('groupSeries inválido ' + tpl.groupSeries);
+      var table = D.PRIZE_SPLITS[tpl.split || 'standard'];
+      if (!table) err('split inexistente ' + tpl.split);
+      else if (table.reduce(function (a, b) { return a + b; }, 0) > 1 + 1e-9) err('split ' + tpl.split + ' reparte más del 100 %');
+      if (tpl.prizeRange) {
+        if (!(tpl.prizeRange[0] >= 0 && tpl.prizeRange[0] <= tpl.prizeRange[1])) err('prizeRange inválido');
+      } else if (!(tpl.prize >= 0)) err('sin prize ni prizeRange');
+      if (tpl.kind === 'qualifier') {
+        var slots = D.qualifyingSlots(tpl);
+        if (!(slots >= 1 && slots < field)) err('qualSlots ' + slots + ' fuera de 1..field-1');
+      }
+      if (typeof tpl.real !== 'boolean') err('sin campo real');
+      else if (tpl.real && !tpl.series) err('real sin series');
+      else if (!tpl.real && tpl.series) err('ficticio con series ' + tpl.series);
+    });
+    return { ok: errors.length === 0, errors: errors };
+  }
+
+  /* CAL-01: validación pura del plan de planSeason. Sin fechas, «sin
+     solapamientos» = orden válido y sin duplicados. */
+  var ROUTE_NEEDS = { open: ['open', 'closed'], closed: ['closed'] };
+  function validatePlan(plan, templates) {
+    templates = templates || T;
+    var errors = [], seen = {}, series = {}, tiMains = 0;
+    (plan || []).forEach(function (e, i) {
+      var where = '#' + i + ' ' + (e && e.tpl) + '/' + (e && e.gid) + '/' + (e && e.role);
+      var tpl = e && templates[e.tpl];
+      if (!tpl) { errors.push(where + ': plantilla inexistente'); return; }
+      var k = e.gid + '|' + e.role;
+      if (seen[k]) errors.push(where + ': gid+role duplicado');
+      seen[k] = 1;
+      if (e.role === 'main') {
+        (ROUTE_NEEDS[e.access] || []).forEach(function (r) {
+          if (!seen[e.gid + '|' + r]) errors.push(where + ': acceso ' + e.access + ' sin clasificatoria ' + r + ' antes');
+        });
+        var sid = tpl.series || tpl.id;
+        if (series[sid]) errors.push(where + ': dos mains de la serie ' + sid);
+        series[sid] = 1;
+        if (tpl.level === 'ti' && ++tiMains > 1) errors.push(where + ': más de un TI');
+      } else {
+        if (e.role === 'open' && seen[e.gid + '|closed']) errors.push(where + ': open después de la closed');
+        var hasMain = plan.slice(i + 1).some(function (x) { return x && x.gid === e.gid && x.role === 'main'; });
+        if (!hasMain) errors.push(where + ': clasificatoria sin main posterior');
+      }
+    });
+    return { ok: errors.length === 0, errors: errors };
+  }
+
   DCS.engine = DCS.engine || {};
   DCS.engine.tournaments = {
+    validateTemplates: validateTemplates,
+    validatePlan: validatePlan,
     runTournament: runTournament,
     begin: begin,
     step: step,
@@ -12835,32 +12931,6 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     buildField: buildField,
     label: label,
     formatLabel: formatLabel,
-    displayStage: displayStage,
-    groupStageName: groupStageName,
-    displayStage: displayStage,
-    groupStageName: groupStageName,
-    displayStage: displayStage,
-    groupStageName: groupStageName,
-    displayStage: displayStage,
-    groupStageName: groupStageName,
-    displayStage: displayStage,
-    groupStageName: groupStageName,
-    displayStage: displayStage,
-    groupStageName: groupStageName,
-    displayStage: displayStage,
-    groupStageName: groupStageName,
-    displayStage: displayStage,
-    groupStageName: groupStageName,
-    displayStage: displayStage,
-    groupStageName: groupStageName,
-    displayStage: displayStage,
-    groupStageName: groupStageName,
-    displayStage: displayStage,
-    groupStageName: groupStageName,
-    displayStage: displayStage,
-    groupStageName: groupStageName,
-    displayStage: displayStage,
-    groupStageName: groupStageName,
     displayStage: displayStage,
     groupStageName: groupStageName,
     roundName: roundName,
