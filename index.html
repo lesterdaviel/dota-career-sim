@@ -22084,14 +22084,14 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   /* CONTRACT-01 / FIX-05: pedir más con el riesgo a la vista. Aceptar tal
      cual sigue al lado; tras la última ronda solo queda la respuesta. */
   S.negotiationRow = function (o) {
-    var last = o.negLast ? '<p class="small">' + c.esc(t('nego.out.' + o.negLast.outcome, { team: o.teamName, salary: fmt.money(o.negLast.to) })) + '</p>' : '';
+    var last = o.negLast ? '<p class="small">' + c.esc(t('nego.out.' + o.negLast.outcome, { team: o.teamName, salary: fmt.moneyFull(o.negLast.to) })) + '</p>' : '';
     if (o.negotiated || !DCS.game.negotiationPreview) return last;
     var asks = ['modest', 'firm', 'hard'];
     var btns = asks.map(function (a) {
       var pv = DCS.game.negotiationPreview(o.id, a);
       if (!pv) return '';
       var pct = function (x) { return Math.round(x * 20) * 5; };
-      return c.btn(t('nego.ask.' + a, { salary: fmt.money(pv.target) }), 'negotiate-ask', { value: o.id + '|' + a, variant: 'ghost' }) +
+      return c.btn(t('nego.ask.' + a, { salary: fmt.moneyFull(pv.target) }), 'negotiate-ask', { value: o.id + '|' + a, variant: 'ghost' }) +
         '<span class="small muted">' + c.esc(t('nego.risk', { acc: pct(pv.accept), wd: pct(pv.withdraw) })) + '</span>';
     }).join('');
     return last + (btns ? '<div class="mt"><div class="offer-pills-label">' + c.esc(t('nego.title', { n: (o.negRounds || 0) + 1, max: DCS.engine.contracts.RULES.neg.rounds })) + '</div>' +
@@ -23857,7 +23857,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
               outMsg = DCS.t('game.offerGone', null, 'Esa oferta ya no está disponible.');
             } else if (negOut.outcome) {
               /* CONTRACT-01: acepta, contraoferta, se planta o se retira */
-              outMsg = DCS.t('nego.out.' + negOut.outcome, { team: negTeam, salary: DCS.ui.fmt.money(negOut.offer.salary) });
+              outMsg = DCS.t('nego.out.' + negOut.outcome, { team: negTeam, salary: DCS.ui.fmt.moneyFull(negOut.offer.salary) });
             } else if (!negOut.ok) {
               outMsg = DCS.t('ui.contractEndNegotiateFail', { team: negTeam }, negTeam + ' no cede más en la negociación; la oferta se mantiene igual.');
             } else {
@@ -24018,7 +24018,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         case 'negotiate-ask': {
           var na = String(value).split('|');
           var nr = DCS.game.negotiateOffer(na[0], na[1]);
-          if (nr && nr.outcome) app.toast(DCS.t('nego.out.' + nr.outcome, { team: nr.offer.teamName, salary: DCS.ui.fmt.money(nr.offer.salary) }));
+          if (nr && nr.outcome) app.toast(DCS.t('nego.out.' + nr.outcome, { team: nr.offer.teamName, salary: DCS.ui.fmt.moneyFull(nr.offer.salary) }));
           else app.toast(DCS.t('game.offerGone', null, 'Esa oferta ya no está disponible.'));
           app.render();
           return;
