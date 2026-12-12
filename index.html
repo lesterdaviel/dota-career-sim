@@ -739,7 +739,7 @@ DCS.i18n.register("en", {"tourView":{"kicker":{"next":"Next series","live":"Seri
         generalist: { name: 'Generalist', goal: 'Spread across 9 heroes. Depth for the draft and less reliance on the meta, with a lower ceiling.' }
       },
       focusLocked: 'The focus can only be changed between seasons, like the plan.',
-      scout: 'Opponents scout you as a {{label}}: your {{hero}} has a {{pct}}% ban risk.',
+      scout: 'Opponents scout you as a {{label}} player: your {{hero}} has a {{pct}}% ban risk.',
       note: 'You learn from official matches and from the ranked, scrims and hero hours in your plan. A year without playing a hero costs a little mastery, never more than 40% of your peak. The patch changes how strong each hero is, not what you know.'
     }
   };
@@ -20012,7 +20012,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     var sr = HS && HS.scoutReport && gs && gs.player ? HS.scoutReport(gs, live.year) : null;
     if (sr) {
       var srHero = HS.get(sr.heroId);
-      html += '<p class="dec-scout">' + c.esc(t('heroPool.scout', { label: t('heroPool.profile.' + sr.label), hero: srHero ? srHero.localized_name : '—', pct: sr.banPct })) + '</p>';
+      html += '<p class="dec-scout">' + c.esc(t('heroPool.scout', { label: t('heroPool.profile.' + sr.label).toLowerCase(), hero: srHero ? srHero.localized_name : '—', pct: sr.banPct })) + '</p>';
     }
     function group(key, labelKey, labelFb, opts, descKey) {
       var cur = plan[key] || 'auto';
