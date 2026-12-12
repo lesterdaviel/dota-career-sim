@@ -187,8 +187,13 @@ function step(a) {
   const star = { id: 'xStar', nick: 'xStar', name: 'xStar', role: 'offlane', age: 24, rating: 95, potential: 95, region: team.region, isPlayer: false };
   s.world.freeAgents.push(star);
   ok(W.npcAsk(star) <= K.budgetCap(team, 0), 'estrella: no es asequible para la prueba');
+  const t1 = new Set(s.world.teams.filter(t => t.tier === 1).map(t => t.id));
   W.evolveWorld(s, new DCS.rng.Rng('XSTAR', s.year), []);
-  ok(team.roster.some(m => m.id === 'xStar') || s.world.teams.some(t => t.tier === 1 && t.roster.some(m => m.id === 'xStar')), 'un Tier 1 no ficha a la estrella libre asequible');
+  /* fichada por un Tier 1: sigue allí, o ese club se disolvió en el mismo cierre
+     (el alta puede haber salido ya del registro acotado a 120) */
+  ok(s.world.teams.some(t => t1.has(t.id) && t.roster.some(m => m.id === 'xStar')) ||
+    s.world.transfers.some(e => (e.in === 'xStar' && e.reason === 'freeAgent' || e.out === 'xStar' && e.reason === 'dissolved') && t1.has(e.teamId)),
+    'un Tier 1 no ficha a la estrella libre asequible');
 }
 
 /* 4. club con protagonista: nadie le ficha a nadie con cláusula ni toca al jugador */

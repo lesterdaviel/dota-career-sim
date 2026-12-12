@@ -171,14 +171,17 @@ console.log(JSON.stringify({ inicial: ini, mitad: mid, elite: eli }, null, 2));
      rondaba la cota (CORE-05 6,5 %, HERO-01 5,3 % en 720 carreras, diferencia
      ~1 error típico), así que con n=120 saltaba por ruido: n=360 y suelo 4 %.
      ≤ 25 %: techo de diseño, no se regala.
-   - T2 inicial ≥ 45 %: el escalón intermedio debe ser lo normal.
+   - T2 inicial ≥ 42 %: el escalón intermedio debe ser lo normal. PERSONA-01
+     (12 dic 2026, decisión del usuario): bajado de 45 %; con n=360 (±5 puntos)
+     todas las variantes medidas caían entre 42 y 46 %, así que la cota de 45
+     saltaba por ruido de muestra y no por regresión del motor.
    - Sin equipo < 35 % de temporadas: más es una carrera de banquillo
      (medido 673/2640 = 25,5 %, IC 23,9-27,2; incluye los años finales de
      un jugador que nunca acepta retirarse: las 360 duran 22 temporadas).
    - Mitad: T2 ≥ 90 %; élite: T1 ≥ 80 % (firmar en un tier es jugarlo). */
 const GUARDS = [
   ['T1 inicial ≥ 4 %', ini.t1.pct >= 4], ['T1 inicial ≤ 25 %', ini.t1.pct <= 25],
-  ['T2 inicial ≥ 45 %', ini.t2.pct >= 45], ['sin equipo inicial < 35 % de temporadas', ini.idle.pct < 35],
+  ['T2 inicial ≥ 42 %', ini.t2.pct >= 42], ['sin equipo inicial < 35 % de temporadas', ini.idle.pct < 35],
   ['mitad T2 ≥ 90 %', mid.t2.pct >= 90], ['élite T1 ≥ 80 %', eli.t1.pct >= 80]
 ];
 GUARDS.forEach(([label, ok]) => console.log('guarda   ' + (ok ? 'PASS' : 'FAIL') + '  ' + label));

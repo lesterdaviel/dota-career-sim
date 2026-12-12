@@ -23,6 +23,7 @@ const ui = html.slice(at + MARKER.length);
    carga) y nunca guardan; no cambian el juego. Recuento congelado: si
    cambia, revisa la llamada nueva y actualiza aquí. */
 const READS = {
+  'persona.harmony': [1, 'lectura (convivencia de la plantilla, PERSONA-01)'],
   'inbox.list': [1, 'lectura (ensure perezosa de state.inbox)'],
   'inbox.unreadCount': [2, 'lectura (ensure perezosa)'],
   'inbox.get': [1, 'lectura (ensure perezosa)'],
