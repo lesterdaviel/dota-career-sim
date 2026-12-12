@@ -383,5 +383,106 @@ let mgrJson;
   ok(toasts.length === n + 1 && toasts[n] === DCS.i18n.t('mgr.why.gone'), 'M10: un fichaje inválido no avisa');
 }
 
+/* M11 (MGR-03) · finanzas de la organización: contratar, pagar un periodo, cobrar premio, recargar sin duplicar, rechazos con motivo */
+{
+  Object.keys(mem).forEach(k => delete mem[k]);
+  const W = DCS.engine.world;
+  /* economía personal en paralelo (Player Career): no debe moverse */
+  G.start({ seed: 'MGR-11P', name: 'P', nick: 'jug', nationality: 'España', region: 'weu', role: 'mid', archetype: 'mechanical' });
+  const wealth0 = JSON.stringify(G.state.wealth), pj = mem[S.KEY];
+  G.manager.newDraft('MGR-11');
+  const pick = G.manager.orgs('eeu')[0];
+  ok(G.manager.start({ teamId: pick.id }, who).ok, 'M11: sin carrera');
+  const st = () => G.manager.state, team = () => M.teamOf(st()), fin = () => st().mgrCareer.finance;
+  ok(!st().wealth && fin() && M.financeOk(fin()), 'M11: caja ausente o mezclada con la economía personal');
+  const v0 = G.manager.finance();
+  ok(v0.balance === M.budgetOf(team()).total && v0.opening === v0.balance && v0.paid === 0 && v0.recent.length === 0, 'M11: caja inicial ' + JSON.stringify(v0));
+  ok(v0.due === v0.periodCost * 4 && v0.payroll === M.budgetOf(team()).payroll && v0.future >= 0, 'M11: compromisos mal calculados');
+  /* A1 · contratar: la oferta muestra coste y duración y coincide con el contrato firmado */
+  const fa = G.manager.market('carry').find(x => !x.reason);
+  ok(fa && fa.offer.salary === fa.ask && fa.offer.years >= 1 && fa.offer.total === fa.offer.salary * fa.offer.years, 'A1: oferta sin coste o duración');
+  ok(G.manager.sign(fa.id).ok, 'A1: no ficha');
+  const signed = team().bench.find(m => m.id === fa.id);
+  ok(signed.contract.salary === fa.offer.salary && signed.contract.years === fa.offer.years, 'A1: el contrato firmado no es el ofertado');
+  const v1 = G.manager.finance();
+  ok(v1.balance === v0.balance && v1.due === v0.due + fa.offer.season && v1.payroll === v0.payroll + fa.offer.salary, 'A1: el fichaje no suma a los compromisos (o cobra de golpe)');
+  /* A2 · pagar un periodo, una sola vez y en orden */
+  const p1 = G.manager.pay();
+  ok(p1.ok && p1.q === 1 && p1.amount === v1.periodCost, 'A2: no paga el periodo ' + JSON.stringify(p1));
+  const v2 = G.manager.finance();
+  ok(v2.balance === v1.balance - v1.periodCost && v2.paid === 1 && v2.due === v1.periodCost * 3 && v2.expenses === -v1.periodCost, 'A2: el pago no cuadra');
+  ok(v2.recent[0].k === 'salary' && v2.recent[0].amount === -v1.periodCost, 'A2: pago sin movimiento');
+  const frozen = () => JSON.stringify(st());
+  const deny = (fn, why, msg) => { const b = frozen(), sv = mem[S.MGR_KEY]; const r = fn(); ok(!r.ok && r.reason === why, msg + ' → ' + JSON.stringify(r)); ok(frozen() === b && mem[S.MGR_KEY] === sv, msg + ' modificó o guardó'); };
+  deny(() => M.payPeriod(st(), 1), 'paid', 'A2: pagar dos veces el mismo periodo');
+  deny(() => M.payPeriod(st(), 3), 'order', 'A2: pagar un periodo saltándose otro');
+  deny(() => M.payPeriod(st(), 9), 'season', 'A2: periodo fuera de la temporada');
+  /* A3 · cobrar un premio con el reparto del torneo, una vez por edición */
+  const tpl = Object.values(DCS.data.TOURNAMENT_TEMPLATES).find(x => DCS.data.eventPayout(st(), x, st().year, 1).teamPrize > 0);
+  const other = st().world.teams.find(t => t.id !== pick.id);
+  const placements = [{ teamId: pick.id, p: 1 }, { teamId: other.id, p: 2 }];
+  const prize = DCS.data.eventPayout(st(), tpl, st().year, 1).teamPrize;
+  ok(prize > 0, 'A3: plantilla sin premio');
+  ok(W.awardRanking(st(), tpl, st().year, 1, placements, { name: 'Copa QA' }) > 0, 'A3: el reparto no se hizo');
+  const v3 = G.manager.finance();
+  ok(v3.balance === v2.balance + prize && v3.income === prize && v3.recent[0].k === 'prize' && v3.recent[0].label === 'Copa QA', 'A3: el premio no entra en la caja');
+  ok(!team().econ && other.econ && other.econ.prize > 0, 'A3: el premio del manager acabó en la economía IA (o la IA dejó de cobrar)');
+  ok(W.awardRanking(st(), tpl, st().year, 1, placements, { name: 'Copa QA' }) === 0 && G.manager.finance().balance === v3.balance, 'A3: premio cobrado dos veces');
+  deny(() => M.collectPrize(st(), v3.recent[0].key, prize, 'otra vez'), 'paid', 'A3: cobrar la misma clave dos veces');
+  /* el reparto se hizo directo sobre el motor: guardamos como lo haría la fachada */
+  S.saveManager(st());
+  /* A4 · recargar sin duplicaciones */
+  const saved = JSON.parse(mem[S.MGR_KEY]).mgrCareer.finance;
+  const re = S.loadManager();
+  ok(re && M.financeOk(re.mgrCareer.finance) && re.mgrCareer.finance.balance === v3.balance && re.mgrCareer.finance.tx.length === saved.tx.length, 'A4: la caja recargada no coincide');
+  ok(M.payPeriod(re, 1).reason === 'paid' && W.awardRanking(re, tpl, re.year, 1, placements, { name: 'Copa QA' }) === 0 && re.mgrCareer.finance.balance === v3.balance, 'A4: tras recargar se paga o cobra otra vez');
+  G.manager.state = null;
+  ok(G.manager.resume() && G.manager.pay().q === 2 && G.manager.finance().paid === 2, 'A4: tras continuar no sigue con el periodo siguiente');
+  ok(S.loadManager().mgrCareer.finance.q === 2, 'A4: el segundo pago no se guardó');
+  /* balances incoherentes: ni se guardan ni se cargan */
+  const bad = JSON.parse(mem[S.MGR_KEY]); bad.mgrCareer.finance.balance += 1000;
+  ok(S.reviveManager(JSON.stringify(bad)).error === 'invalid', 'balance manipulado aceptado');
+  const dup = JSON.parse(mem[S.MGR_KEY]); dup.mgrCareer.finance.tx.push(dup.mgrCareer.finance.tx[0]); dup.mgrCareer.finance.balance += dup.mgrCareer.finance.tx[0].amount;
+  ok(S.reviveManager(JSON.stringify(dup)).error === 'invalid', 'movimiento duplicado aceptado');
+  const broken = JSON.parse(JSON.stringify(st())); broken.mgrCareer.finance.balance -= 1;
+  const before = mem[S.MGR_KEY];
+  ok(S.saveManager(broken) === false && mem[S.MGR_KEY] === before, 'se guardó una caja incoherente');
+  /* A5 · oferta inviable: motivo visible y sin fichaje */
+  const f = fin(), cut = f.balance - 1000;
+  f.balance -= cut; f.opening -= cut;   /* caja casi vacía, coherente */
+  ok(M.financeOk(f), 'A5: caja de prueba incoherente');
+  const poor = G.manager.market().find(x => x.reason === 'funds');
+  ok(poor, 'A5: ninguna oferta marcada como inviable por caja');
+  deny(() => G.manager.sign(poor.id), 'funds', 'A5: fichar sin capacidad económica');
+  deny(() => G.manager.pay(), 'funds', 'A5: pagar sin caja');
+  DCS.i18n.setLang('es', { render: false });
+  const html = DCS.ui.screens.mgrHub();
+  ok(html.indexOf(DCS.i18n.t('mgr.why.funds')) >= 0 && html.indexOf(DCS.i18n.t('mgr.fin.title')) >= 0, 'A5: la pantalla no explica el rechazo');
+  ok(/data-action="mgr-pay"[^>]*disabled|disabled[^>]*data-action="mgr-pay"/.test(html), 'A5: botón de pago activo sin caja');
+  /* separación de economías */
+  ok(JSON.stringify(G.state.wealth) === wealth0 && mem[S.KEY] === pj, 'la caja del club tocó la economía personal');
+  out.push('finanzas: periodo ' + v1.periodCost + ', premio ' + prize + ' una vez, recarga sin duplicar, rechazo por caja');
+}
+
+/* M12 (MGR-03) · pantalla de finanzas ES/EN y pago desde la UI */
+{
+  const app = DCS.ui.app;
+  G.manager.newDraft('MGR-12');
+  ok(G.manager.start({ teamId: G.manager.orgs('sea')[0].id }, who).ok, 'M12: sin carrera');
+  ['es', 'en'].forEach(lang => {
+    DCS.i18n.setLang(lang, { render: false });
+    const html = DCS.ui.screens.mgrHub();
+    ['mgr.fin.balance', 'mgr.fin.payroll', 'mgr.fin.future', 'mgr.fin.net'].forEach(k => ok(html.indexOf(DCS.i18n.t(k)) >= 0, lang + ': falta ' + k));
+    ok(html.indexOf(DCS.i18n.t('mgr.offer', {}).split('{{')[0].slice(0, 6)) >= 0, lang + ': el mercado no muestra la oferta');
+    ok(!/mgr\.|undefined|NaN/.test(html.replace(/data-action="mgr-[a-z]+"/g, '')), lang + ': textos sin traducir');
+  });
+  DCS.i18n.setLang('es', { render: false });
+  app.view = 'mgr-hub';
+  const b0 = G.manager.finance().balance;
+  app.handle('mgr-pay');
+  ok(G.manager.finance().paid === 1 && G.manager.finance().balance < b0 && S.loadManager().mgrCareer.finance.q === 1, 'M12: pagar desde la pantalla');
+  ok(app.root.innerHTML.indexOf(DCS.i18n.t('mgr.fin.pay', { q: 2, max: 4, amount: '' }).split('·')[0].trim()) >= 0, 'M12: no ofrece el periodo siguiente');
+}
+
 console.log('OK: manager — borrador determinista, organizaciones con región, tier, plantilla, presupuesto y objetivos; control de una existente o de una ficticia pequeña sin romper el mundo; ' +
   'identidad y carrera fuera del mundo compartido; jugador y manager se crean y recargan sin interferencia; atribuciones; pantallas ES/EN y flujo: ' + out.join('; '));
