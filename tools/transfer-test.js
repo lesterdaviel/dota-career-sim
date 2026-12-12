@@ -12,7 +12,7 @@ require('./load-dist.js')();
 DCS.store.setSilent(true);
 const E = DCS.engine, W = E.world, D = DCS.data, K = E.contracts;
 const ROLES = D.ROLE_LIST.slice().sort().join();
-const REASONS = ['renewal', 'freeAgent', 'transfer', 'tryout', 'retire', 'release'];
+const REASONS = ['renewal', 'freeAgent', 'transfer', 'tryout', 'retire', 'release', 'paycut', 'dissolved'];
 
 function fail(msg) { console.error('FALLO: ' + msg); process.exit(1); }
 function ok(c, msg) { if (!c) fail(msg); }
@@ -52,11 +52,18 @@ function evolve(s, rng) {
     t.roster.forEach(m => { if (!m.isPlayer) contracts[m.id] = Object.assign({}, m.contract); });
   });
   const before = (s.world.transfers || []).length ? s.world.transfers[s.world.transfers.length - 1] : null;
+  const nDiss = (s.world.dissolutions || []).length;
   W.evolveWorld(s, rng, []);
   const all = s.world.transfers;
   const moves = all.slice(before ? all.lastIndexOf(before) + 1 : 0);
   ok(moves.length > 0, y + ': ningún movimiento en el año');
+  /* disolución: los 5 de la plantilla constan como dissolved (al pool) o retire */
+  (s.world.dissolutions || []).slice(nDiss).forEach(d => {
+    const out = moves.filter(e => e.teamId === d.id && (e.reason === 'dissolved' || e.reason === 'retire') && e.out);
+    ok(out.length >= 5, y + ': la plantilla de ' + d.id + ' desaparece sin registro (' + out.length + ')');
+  });
   moves.forEach(e => {
+    if (e.reason === 'paycut') ok(e.from > e.salary && e.in,y + ': recorte mal registrado ' + JSON.stringify(e));
     ok(e.year === y && REASONS.indexOf(e.reason) >= 0 && D.ROLE_LIST.indexOf(e.role) >= 0, y + ': movimiento mal formado ' + JSON.stringify(e));
     ok(e.salary <= caps[e.teamId], y + ': salario sobre el techo ' + JSON.stringify(e) + ' techo ' + caps[e.teamId]);
     if (e.reason === 'transfer') {
@@ -93,7 +100,7 @@ const totals = {};
   ok(JSON.stringify(a.s.world) === JSON.stringify(b.s.world), seed + ': misma semilla, mundo distinto');
   Object.keys(a.count).forEach(r => (totals[r] = (totals[r] || 0) + a.count[r]));
 });
-['renewal', 'freeAgent', 'tryout', 'retire', 'release', 'transfer'].forEach(r => ok(totals[r] > 0, 'nunca hay «' + r + '»: ' + JSON.stringify(totals)));
+['renewal', 'freeAgent', 'tryout', 'retire', 'release', 'transfer', 'dissolved', 'paycut'].forEach(r => ok(totals[r] > 0, 'nunca hay «' + r + '»: ' + JSON.stringify(totals)));
 
 /* 2. carrera con protagonista 5 temporadas: nunca pierde su asiento */
 function step(a) {
@@ -181,6 +188,18 @@ function step(a) {
   }
   const bad = s.world.transfers.filter(e => e.reason === 'transfer' && (e.from === team.id || e.teamId === team.id));
   ok(bad.length === 0, 'fichaje con cláusula desde/hacia el club del protagonista');
+  /* pantalla Mercado: la tarjeta del circuito muestra movimientos y agentes libres (ES/EN) */
+  const shown = s.world.transfers.filter(e => e.reason !== 'renewal').slice(-1)[0];
+  const topFa = s.world.freeAgents.slice().sort((a, b) => b.rating - a.rating)[0];
+  ['es', 'en'].forEach(lang => {
+    DCS.i18n.setLang(lang, { render: false });
+    s.offers = [];
+    const html = DCS.ui.screens.offers(s);
+    ok(html.indexOf(DCS.i18n.t('market.worldTitle')) >= 0 && !/market\.(world|mv)/.test(html), 'pantalla ' + lang + ': tarjeta del circuito ausente o sin traducir');
+    ok(shown && html.indexOf(shown.nick) >= 0, 'pantalla ' + lang + ': no muestra el último movimiento');
+    ok(topFa && html.indexOf(topFa.nick) >= 0, 'pantalla ' + lang + ': no muestra al mejor agente libre');
+  });
+  DCS.i18n.setLang('es', { render: false });
 }
 
 /* 5. migración de un guardado antiguo (sin contratos ni pool) e idempotencia */
