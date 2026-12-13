@@ -489,3 +489,37 @@ compacto (≤900 solo un ítem), sin club en la identidad. ≤768 los 6 grupos e
 cabecera (elegida frente a barra inferior para no competir con `.advance`), subpestañas desplazables a 44px,
 menú principal como icono, bandeja como icono con badge, botones de avance en una fila. Sin barra lateral.
 Dashboard ≥1100: «Estado competitivo» ocupa el ancho completo bajo escenario y acción.
+
+---
+
+## Addendum · UI-04 · Perfil profesional (14/12/2026)
+
+Solo presentación: `S.profile` lee el estado y no cambia simulación, economía, progresión ni guardado.
+
+**Pestañas** (ids antiguos conservados para `app.tab.profile`): `attrs` = Resumen · `evo` = Historial ·
+`stats` = Estadísticas · `trophies` = Trofeos. Un id desconocido cae a Resumen.
+
+**Cabecera** (`pfHero`): monograma angular con las dos primeras letras del nick (el estado no guarda avatar),
+nick como único `h1`, nombre, edad, bandera y nacionalidad, posición, club + tier (o agente libre), capitán,
+y cuatro cifras: ranking del club (`world.rankOf`), MMR con barra hasta el máximo, valoración y reputación.
+Luz ambiental del tier del club y entrada de 240 ms (`pf-in`), anulada con `prefers-reduced-motion`.
+
+**Radar** (`pfRadar`): los **ocho atributos reales** de `D.ATTRS`, en su orden y con sus etiquetas (Mecánicas,
+Game sense, Hero pool, Consistencia, Mentalidad, Teamplay, Adaptación, Liderazgo). No se inventan ejes
+(farmeo, agresividad…) que el motor no tiene. **Normalización absoluta**: radio = valor / 100, la misma
+escala 0–100 que `c.attrRow`; no se reescala al máximo del jugador, así un perfil joven se ve pequeño y
+crece con la carrera. Anillos en 25/50/75/100. Etiqueta = nombre + valor; `aria-label` con todos los
+valores y la lista de barras al lado como alternativa textual. No se dibuja el techo (potencial oculto).
+
+**Lateral de héroes** (`pfSide`): héroe protagonista con el mismo criterio que el dashboard (el más jugado del
+rol; si no hay mapas, el primer preferido), top 5 del hero pool con dominio 0–100 y ★ firma, perfil de
+especialización (`heroes.poolProfile`) y el selector de foco del entrenamiento (acción `hero-focus`
+existente, solo con la ventana de plan abierta).
+
+**Carrera**: temporadas, series y mapas G–P con win rate de mapas, títulos con TI ganados/jugados, equipos,
+premios (y salarios); máximos históricos: MMR, mejor valoración, mejor rating de temporada (año) y
+reputación máxima. **Historial**: tabla por temporada (año, equipo, series, títulos, rating de temporada,
+MMR, valoración) + las tres curvas existentes. **Trofeos**: títulos de `trophies.list` con enlace a la sala.
+
+Prueba: `node tools/profile-test.js` (nueva, avanzada, título inyectado en una copia, foco, ES/EN).
+Capturas: `design-demos/ui04-baseline/`.

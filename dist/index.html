@@ -5503,6 +5503,88 @@ a { color: var(--ember); }
   .cx-action { padding: var(--sp-4); }
 }
 @media (prefers-reduced-motion: reduce) { .cx-hero { backdrop-filter: none; } }
+
+/* ============================================================
+   UI-04 · PERFIL PROFESIONAL (tokens de UI-01; solo presentación)
+   ============================================================ */
+.pf-hero {
+  --club: var(--tier3);
+  position: relative; isolation: isolate; overflow: hidden;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; gap: var(--sp-5);
+  margin-bottom: var(--sp-4); padding: clamp(20px, 2.6vw, 36px);
+  border: 1px solid var(--line-soft); border-radius: var(--radius);
+  background: linear-gradient(118deg, #141d29 0%, #0e141c 58%, #0b1016 100%);
+  animation: pf-in var(--dur-slow) var(--ease-out) both;
+}
+.pf-hero.is-t1 { --club: var(--tier1); }
+.pf-hero.is-t2 { --club: var(--tier2); }
+.pf-hero.is-free { --club: var(--steel); }
+.pf-hero::before { content: ""; position: absolute; z-index: -1; inset: -40% -10% -40% 45%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--club) 30%, transparent), transparent 72%); }
+.pf-hero::after { content: ""; position: absolute; z-index: -1; left: 0; right: 0; top: 0; height: 2px; background: var(--metal-edge); }
+.pf-avatar { width: clamp(72px, 7vw, 112px); aspect-ratio: 1; display: grid; place-items: center; align-self: center;
+  border: 1px solid var(--club); background: linear-gradient(160deg, color-mix(in srgb, var(--club) 26%, #0b1016), #0b1016);
+  clip-path: polygon(0 0, 100% 0, 100% 78%, 78% 100%, 0 100%); }
+.pf-avatar span { font: var(--fw-bold) clamp(32px, 3.4vw, 52px)/1 var(--font-display); color: var(--text); letter-spacing: .02em; }
+.pf-id { min-width: 0; }
+.pf-kicker { font-size: var(--fz-label); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--text-3); }
+.pf-name { margin: var(--sp-1) 0; font-family: var(--font-display); font-size: var(--fz-hero); line-height: .95; text-transform: uppercase; overflow-wrap: anywhere; }
+.pf-sub { margin: 0 0 var(--sp-3); color: var(--text-2); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pf-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.pf-figs { display: grid; grid-template-columns: repeat(2, minmax(110px, auto)); gap: var(--sp-3) var(--sp-5); margin: 0; }
+.pf-fig dt { font-size: var(--fz-label); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--text-3); }
+.pf-fig dd { margin: 4px 0 0; font: var(--fw-bold) var(--fz-figure)/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
+.pf-fig dd .mmr-bar { display: block; margin-top: var(--sp-1); }
+.pf-fig small { display: block; margin-top: 2px; font-size: var(--fz-meta); color: var(--text-3); }
+/* resumen: radar + lateral de héroes, composición horizontal */
+.pf-main { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); align-items: start; gap: var(--gap-block); margin-bottom: var(--gap-block); }
+.pf-main > .card, .pf-main + .grid > .card { margin-bottom: 0; }
+.pf-attrs-in { display: grid; grid-template-columns: minmax(240px, 360px) minmax(0, 1fr); gap: var(--sp-5); align-items: center; }
+.pf-radar { width: 100%; height: auto; overflow: visible; }
+.pf-ring { fill: none; stroke: var(--line-soft); stroke-width: 1; }
+.pf-ring:last-of-type { stroke: var(--line); }
+.pf-axis { stroke: var(--line-soft); stroke-width: 1; }
+.pf-shape { fill: color-mix(in srgb, var(--copper) 26%, transparent); stroke: var(--copper); stroke-width: 2; stroke-linejoin: round;
+  transform-origin: 150px 150px; animation: pf-grow var(--dur-slow) var(--ease-out) both; }
+.pf-lab { fill: var(--text-2); font-family: var(--sans); font-size: var(--fz-meta); }
+.pf-lab-v { fill: var(--text); font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; }
+.pf-side .pf-h4:first-of-type { margin-top: var(--sp-4); }
+.pf-feat { position: relative; overflow: hidden; border: 1px solid var(--line-soft); border-radius: var(--radius-s); }
+.pf-feat img { display: block; width: 100%; height: clamp(140px, 12vw, 200px); object-fit: cover; object-position: center 30%; }
+.pf-feat-in { position: absolute; left: 0; right: 0; bottom: 0; padding: var(--sp-5) var(--sp-3) var(--sp-3);
+  display: flex; flex-direction: column; background: linear-gradient(0deg, rgba(5, 8, 12, .92), transparent); }
+.pf-feat-k { font-size: var(--fz-label); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--copper-text); }
+.pf-feat-n { font: var(--fw-bold) var(--fz-section)/1.1 var(--font-display); text-transform: uppercase; color: var(--text); }
+.pf-feat-d { font-size: var(--fz-meta); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.pf-h4 { margin: var(--sp-5) 0 var(--sp-2); font-size: var(--fz-label); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--text-3); font-weight: var(--fw-bold); }
+.pf-pool { display: flex; flex-direction: column; gap: var(--sp-2); }
+.pf-pool-row { display: grid; grid-template-columns: 48px minmax(0, 1fr) minmax(60px, 34%) 28px; gap: var(--sp-2); align-items: center; font-size: var(--fz-sm); }
+.pf-pool-row img { width: 48px; height: 27px; object-fit: cover; border-radius: var(--radius-s); }
+.pf-pool-n { min-width: 0; overflow-wrap: anywhere; }
+.pf-pool-v { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; font-weight: var(--fw-bold); }
+.pf-sig { color: var(--gold); }
+/* totales y máximos */
+.pf-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); border-top: 1px solid var(--line-soft); }
+.pf-stat { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-3) var(--sp-3) var(--sp-3) 0; border-bottom: 1px solid var(--line-soft); min-width: 0; }
+.pf-stat-k { font-size: var(--fz-label); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--text-3); }
+.pf-stat-v { font: var(--fw-bold) var(--fz-stat)/1.2 var(--mono); font-variant-numeric: tabular-nums; color: var(--text); overflow-wrap: anywhere; }
+.pf-stat-d { font-size: var(--fz-meta); color: var(--text-2); }
+.pf-totals--peaks .pf-stat-v { color: var(--gold-text); }
+.pf-trophies { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.pf-trophies li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-3) 0 var(--sp-3) var(--sp-3);
+  border-bottom: 1px solid var(--line-soft); box-shadow: inset var(--bw-state) 0 0 var(--gold); }
+@keyframes pf-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes pf-grow { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+@media (max-width: 1100px) {
+  .pf-main { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .pf-hero { grid-template-columns: auto minmax(0, 1fr); padding: var(--sp-5) var(--sp-4); }
+  .pf-figs { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pf-attrs-in { grid-template-columns: minmax(0, 1fr); }
+  .pf-radar { max-width: 360px; margin: 0 auto; }
+}
+@media (prefers-reduced-motion: reduce) { .pf-hero, .pf-shape { animation: none; } }
 </style>
 </head>
 <body>
@@ -22046,6 +22128,32 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   if (DCS.i18n && DCS.i18n.catalogs) {
     ['es', 'en'].forEach(function (code) { if (DCS.i18n.catalogs[code]) DCS.i18n.catalogs[code].cx = CX_I18N[code]; });
   }
+  /* UI-04 · perfil profesional */
+  var PF_I18N = {
+    es: {
+      tabSummary: 'Resumen', tabHistory: 'Historial', tabTrophies: 'Trofeos', openRoom: 'Abrir la sala de trofeos',
+      noSeasons: 'Todavía no has cerrado ninguna temporada.', seasons: 'Temporadas', colYear: 'Año', colTeam: 'Equipo',
+      colSeries: 'Series (G–P)', colTitles: 'Títulos', colRating: 'Rating de temporada', colOverall: 'Valoración', benchSub: 'Dónde caen tus números entre un jugador flojo y uno de élite en {{role}}.',
+      overall: 'General {{v}}', weighted: 'La valoración general pondera los atributos con los criterios de {{role}}.',
+      career: 'Carrera', seasonsPlayed: 'Temporadas', series: 'Series', wl: 'ganadas–perdidas', maps: 'Mapas', noMaps: 'sin mapas oficiales',
+      winrate: '{{v}}% de victorias', titles: 'Títulos', ti: 'TI {{won}}/{{played}}', teams: 'Equipos', prizes: 'Premios', salary: 'salarios {{v}}',
+      peaks: 'Máximos históricos', bestSeason: 'Mejor temporada', peakRep: 'Reputación máxima', state: 'Estado y percepción',
+      experience: 'Experiencia', radarAria: 'Radar de atributos (escala 0–100)', heroes: 'Héroes', specialization: 'Especialización'
+    },
+    en: {
+      tabSummary: 'Overview', tabHistory: 'History', tabTrophies: 'Trophies', openRoom: 'Open the trophy room',
+      noSeasons: 'You have not finished a season yet.', seasons: 'Seasons', colYear: 'Year', colTeam: 'Team',
+      colSeries: 'Series (W–L)', colTitles: 'Titles', colRating: 'Season rating', colOverall: 'Overall', benchSub: 'Where your numbers fall between a weak and an elite {{role}}.',
+      overall: 'Overall {{v}}', weighted: 'Overall weighs the attributes with the {{role}} criteria.',
+      career: 'Career', seasonsPlayed: 'Seasons', series: 'Series', wl: 'won–lost', maps: 'Maps', noMaps: 'no official maps',
+      winrate: '{{v}}% win rate', titles: 'Titles', ti: 'TI {{won}}/{{played}}', teams: 'Teams', prizes: 'Prize money', salary: 'salary {{v}}',
+      peaks: 'All-time highs', bestSeason: 'Best season', peakRep: 'Peak reputation', state: 'Condition and perception',
+      experience: 'Experience', radarAria: 'Attribute radar (0–100 scale)', heroes: 'Heroes', specialization: 'Specialization'
+    }
+  };
+  if (DCS.i18n && DCS.i18n.catalogs) {
+    ['es', 'en'].forEach(function (code) { if (DCS.i18n.catalogs[code]) DCS.i18n.catalogs[code].pf = PF_I18N[code]; });
+  }
 
   /* próximo evento real: torneo en juego o primera etapa pendiente del calendario */
   function cxNextEvent(state) {
@@ -23667,21 +23775,50 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     var perceived = DCS.engine.player.perceivedPotential(p, null);
     var opinion = DCS.engine.player.scoutingOpinion(perceived);
     var careerAvg = DCS.engine.stats.averages(state.career.acc);
+    var car = state.career || {};
+    var hist = Array.isArray(state.history) ? state.history : [];
+    /* UI-04: los ids de pestaña antiguos se conservan ('attrs' = resumen,
+       'evo' = historial) para no romper app.tab.profile de partidas en curso. */
+    if (tab !== 'evo' && tab !== 'stats' && tab !== 'trophies') tab = 'attrs';
 
-    var head = '<div class="page-head"><div><h2>' + t('nav.profile') + '</h2><div class="sub">' +
-      c.esc(p.nick) + ' · ' + D.ARCHETYPES[p.archetype].name + ' · ' + p.age + ' años</div></div>' +
-      '<div class="head-right">' + c.posChipFull(p.role) + c.badge('General ' + p.overall, 'info') + '</div></div>' +
+    var head = pfHero(state) +
       c.tabs([
-        { id: 'attrs', label: 'Atributos' },
-        { id: 'evo', label: t('ui.evolution') },
-        { id: 'stats', label: t('ui.stats') }
+        { id: 'attrs', label: t('pf.tabSummary') },
+        { id: 'evo', label: t('pf.tabHistory') },
+        { id: 'stats', label: t('ui.stats') },
+        { id: 'trophies', label: t('pf.tabTrophies') }
       ], tab, 'tab-profile');
 
+    if (tab === 'trophies') {
+      var TR = DCS.engine.trophies, won = (TR && TR.list(state)) || [];
+      var goRoom = '<div class="row mt">' + c.btn(c.esc(t('pf.openRoom')), 'nav', { value: 'trophies', variant: 'ghost' }) + '</div>';
+      if (!won.length) return head + c.card({ title: t('pf.tabTrophies'), body: c.empty(t('trophy.empty', null, 'Todavía no has ganado ningún trofeo.')) + goRoom });
+      return head + c.card({
+        title: t('pf.tabTrophies'), meta: c.badge(String(won.length), 'gold'),
+        body: '<ul class="pf-trophies">' + won.map(function (tr) {
+          return '<li>' + (tr.level ? c.levelBadge(tr.level) : '') + '<b>' + c.esc(tr.name) + '</b>' +
+            '<span class="muted small">' + c.esc(String(tr.year)) + (tr.teamName ? ' · ' + c.esc(tr.teamName) : '') + '</span></li>';
+        }).join('') + '</ul>' + goRoom
+      });
+    }
+
     if (tab === 'evo') {
-      var evo = state.history.map(function (h) { return { label: h.year, value: h.overallEnd }; });
-      var ratings = state.history.map(function (h) { return { label: h.year, value: h.rating }; });
-      var mmr = state.history.map(function (h) { return { label: h.year, value: h.mmrEnd }; });
-      return head +
+      var evo = hist.map(function (h) { return { label: h.year, value: h.overallEnd }; });
+      var ratings = hist.map(function (h) { return { label: h.year, value: h.rating }; });
+      var mmr = hist.map(function (h) { return { label: h.year, value: h.mmrEnd }; });
+      if (!hist.length) return head + c.card({ title: t('pf.tabHistory'), body: c.empty(t('pf.noSeasons')) });
+      var seasonsTable = c.card({
+        title: t('pf.seasons'), meta: c.badge(String(hist.length), 'info'),
+        body: c.table(
+          [t('pf.colYear'), t('pf.colTeam'), t('pf.colSeries'), t('pf.colTitles'), t('pf.colRating'), 'MMR', t('pf.colOverall')],
+          hist.slice().reverse().map(function (h) {
+            var noTeam = !h.teamName || h.teamName === 'Sin equipo';
+            return [String(h.year), noTeam ? '<span class="muted">' + c.esc(c.historyTeamLabel(h)) + '</span>' : c.esc(h.teamName) + (h.tier ? ' ' + c.tierBadge(h.tier) : ''),
+              (h.seriesWon || 0) + '–' + (h.seriesLost || 0), String(h.titles || 0),
+              h.rating == null ? '—' : String(h.rating), fmt.mmr(h.mmrEnd), String(h.overallEnd)];
+          }))
+      });
+      return head + seasonsTable +
         c.card({ title: t('profile.overallVal'), subtitle: t('profile.yearByYear'), body: ch().sparkline(evo, { color: '#ff6b3d' }) }) +
         c.card({ title: t('ui.seasonRating', null, 'Rating de temporada'), subtitle: t('ui.howCircuitEachYear', null, 'Cómo te evaluó el circuito cada año.'), body: ch().sparkline(ratings, { color: '#1fd9b0', min: 0, max: 100 }), delay: 60 }) +
         c.card({ title: 'MMR', subtitle: t('ui.pureSkill', null, 'Habilidad individual pura. Importa, pero no manda.'), body: ch().sparkline(mmr, { color: '#4d9dff' }), delay: 120 });
@@ -23698,39 +23835,163 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         }) +
         c.card({
           title: t('profile.vsBenchmark'),
-          subtitle: 'Dónde caen tus números entre un jugador flojo y uno de élite en ' + role.name + '.',
+          subtitle: t('pf.benchSub', { role: role.name }),
           body: c.statBars(p.role, careerAvg), delay: 60
         }) +
         S.topHeroesCard(state);
     }
 
+    /* --- resumen: radar + héroe protagonista, carrera y estado --- */
+    var attrsCard = c.card({
+      title: t('ui.attributes', null, 'Atributos'), meta: c.badge(t('pf.overall', { v: p.overall }), 'info'),
+      body: '<div class="pf-attrs-in">' + pfRadar(p) +
+        '<div class="pf-attr-list">' + D.ATTRS.map(function (a) { return c.attrRow(a.label, p.attrs[a.key]); }).join('') + '</div></div>' +
+        '<p class="small muted mt">' + c.esc(t('pf.weighted', { role: role.name })) + '</p>'
+    });
+
+    var mapsWr = car.maps ? Math.round((car.wins || 0) / car.maps * 1000) / 10 : null;
+    var earn = car.earnings || {};
+    var careerCard = c.card({
+      title: t('pf.career'),
+      body: '<div class="pf-totals">' +
+        pfStat(t('pf.seasonsPlayed'), hist.length) +
+        pfStat(t('pf.series'), (car.seriesWon || 0) + '–' + (car.seriesLost || 0), t('pf.wl')) +
+        pfStat(t('pf.maps'), (car.wins || 0) + '–' + (car.losses || 0), mapsWr == null ? t('pf.noMaps') : t('pf.winrate', { v: mapsWr })) +
+        pfStat(t('pf.titles'), car.titles || 0, t('pf.ti', { won: car.tiWon || 0, played: car.tiPlayed || 0 })) +
+        pfStat(t('pf.teams'), (p.teamsPlayed || []).length) +
+        pfStat(t('pf.prizes'), fmt.money(earn.prize || 0), t('pf.salary', { v: fmt.money(earn.salary || 0) })) +
+        '</div>' +
+        '<h4 class="pf-h4">' + c.esc(t('pf.peaks')) + '</h4><div class="pf-totals pf-totals--peaks">' +
+        pfStat(t('ui.maxMmr', null, 'MMR máximo'), fmt.mmr(p.peakMmr)) +
+        pfStat(t('profile.bestRating'), p.peakOverall) +
+        pfStat(t('pf.bestSeason'), car.bestRating == null ? '—' : car.bestRating, car.bestSeason ? String(car.bestSeason) : '') +
+        pfStat(t('pf.peakRep'), Math.round(car.peakReputation || p.reputation)) +
+        '</div>'
+    });
+
+    var stateCard = c.card({
+      title: t('pf.state'),
+      body: c.tiles([
+        c.tile(t('ui.form', null, 'Forma'), Math.round(p.form)),
+        c.tile(t('ui.morale', null, 'Moral'), Math.round(p.morale)),
+        c.tile(t('pf.experience'), Math.round(p.experience))
+      ]) +
+        '<div class="mt"><div class="kv"><span>' + t('profile.scouting') + '</span><span>' + opinion + '</span></div></div>' +
+        '<p class="small muted mt">' + t('profile.ceilingHint') + '</p>'
+    });
+
     return head +
-      '<div class="grid grid-2">' +
-      c.card({
-        title: t('ui.attributes', null, 'Atributos'), meta: c.badge('General ' + p.overall, 'info'),
-        body: D.ATTRS.map(function (a) { return c.attrRow(a.label, p.attrs[a.key]); }).join('') +
-          '<p class="small muted mt">La valoración general se pondera con los criterios de ' + role.name +
-          '. Un ' + role.name + ' y un Hard Support no necesitan lo mismo para llegar a 90.</p>'
-      }) +
-      c.card({
-        title: 'Estado y percepción',
-        body: c.tiles([
-          c.tile(t('ui.form', null, 'Forma'), Math.round(p.form)),
-          c.tile('Moral', Math.round(p.morale)),
-          c.tile(t('ui.reputation', null, 'Reputación'), Math.round(p.reputation)),
-          c.tile('Experiencia', Math.round(p.experience)),
-          c.tile('MMR', fmt.mmr(p.mmr), null, null, { v: p.mmr, fmt: 'mmr' }),
-          c.tile(t('ui.maxMmr', null, 'MMR máximo'), fmt.mmr(p.peakMmr), null, null, { v: p.peakMmr, fmt: 'mmr' })
-        ]) +
-          '<div class="mt">' +
-          '<div class="kv"><span>' + t('profile.scouting') + '</span><span>' + opinion + '</span></div>' +
-          '<div class="kv"><span>' + t('profile.bestRating') + '</span><span>' + p.peakOverall + '</span></div>' +
-          '<div class="kv"><span>' + t('ui.teamsInCareer', null, 'Equipos en su carrera') + '</span><span>' + p.teamsPlayed.length + '</span></div></div>' +
-          '<p class="small muted mt">' + t('profile.ceilingHint') + '</p>',
-        delay: 60
-      }) +
-      '</div>' + personaCard(p);
+      '<div class="pf-main">' + attrsCard + pfSide(state) + '</div>' +
+      '<div class="grid grid-2">' + careerCard + stateCard + '</div>' + personaCard(p);
   };
+
+  /* ---------------------------------------------------------
+     UI-04 · piezas del perfil (solo lectura del estado)
+     --------------------------------------------------------- */
+  function pfStat(k, v, sub) {
+    return '<div class="pf-stat"><span class="pf-stat-k">' + c.esc(k) + '</span><span class="pf-stat-v">' + v + '</span>' +
+      (sub ? '<span class="pf-stat-d">' + c.esc(sub) + '</span>' : '') + '</div>';
+  }
+
+  /* Cabecera: monograma (no hay avatar en el estado), identidad, club y cifras. */
+  function pfHero(state) {
+    var p = state.player, team = DCS.game.team();
+    var natCode = D.codeFromNationality && D.codeFromNationality(p.nationality);
+    var nat = (D.countryLabel && D.countryLabel(natCode)) || p.nationality;
+    var rank = team && DCS.engine.world.rankOf ? DCS.engine.world.rankOf(state, team.id) : null;
+    var mono = String(p.nick || '?').replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || '?';
+    var fig = function (k, v, sub) {
+      return '<div class="pf-fig"><dt>' + c.esc(k) + '</dt><dd>' + v + '</dd>' + (sub ? '<small>' + c.esc(sub) + '</small>' : '') + '</div>';
+    };
+    return '<section class="pf-hero' + (team ? ' is-t' + team.tier : ' is-free') + '" aria-labelledby="pf-name">' +
+      '<div class="pf-avatar" aria-hidden="true"><span>' + c.esc(mono) + '</span></div>' +
+      '<div class="pf-id">' +
+        '<div class="pf-kicker">' + c.esc(t('nav.profile')) + ' · ' + c.esc(D.ARCHETYPES[p.archetype].name) + '</div>' +
+        '<h1 class="pf-name" id="pf-name">' + c.esc(p.nick) + '</h1>' +
+        '<p class="pf-sub">' + c.esc(p.name) + ' · ' + t('common.years', { count: p.age }) + ' · ' +
+          (D.flagMark ? D.flagMark(p.nationality) + ' ' : '') + c.esc(nat) + '</p>' +
+        '<div class="pf-chips">' + c.posChipFull(p.role) +
+          (team ? c.teamMark(team, 'sm') + c.tierBadge(team.tier) : c.badge(t('common.freeAgent'), 'muted')) +
+          (p.isCaptain ? c.badge(t('cx.captain'), 'gold') : '') + '</div>' +
+      '</div>' +
+      '<dl class="pf-figs">' +
+        fig(t('cx.rank'), rank ? '#' + rank : '—', rank ? t('cx.rankSub') : t('cx.rankNone')) +
+        fig(t('cx.mmr'), fmt.mmr(p.mmr) + c.mmrBar(p.mmr, p.peakMmr)) +
+        fig(t('cx.overall'), p.overall) +
+        fig(t('cx.reputation'), Math.round(p.reputation)) +
+      '</dl></section>';
+  }
+
+  /* Radar de los ocho atributos reales (D.ATTRS). Normalización absoluta:
+     radio = valor / 100 (los atributos viven en 0–100, la misma escala que
+     c.attrRow). No se reescala al máximo del jugador, para que un perfil
+     joven se vea pequeño y crezca con la carrera. Anillos en 25/50/75/100. */
+  function pfRadar(p) {
+    var A = D.ATTRS, n = A.length, cx = 150, cy = 150, R = 104;
+    var pt = function (i, r) { var a = -Math.PI / 2 + i * 2 * Math.PI / n; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r]; };
+    var poly = function (r) { return A.map(function (a, i) { return pt(i, typeof r === 'function' ? r(a) : r).map(function (v) { return v.toFixed(1); }).join(','); }).join(' '); };
+    var rings = [25, 50, 75, 100].map(function (v) { return '<polygon class="pf-ring" points="' + poly(R * v / 100) + '"/>'; }).join('');
+    var axes = A.map(function (a, i) { var e = pt(i, R); return '<line class="pf-axis" x1="' + cx + '" y1="' + cy + '" x2="' + e[0].toFixed(1) + '" y2="' + e[1].toFixed(1) + '"/>'; }).join('');
+    var val = function (a) { return R * Math.max(0, Math.min(100, Number(p.attrs[a.key]) || 0)) / 100; };
+    var labels = A.map(function (a, i) {
+      var e = pt(i, R + 22), anchor = Math.abs(e[0] - cx) < 4 ? 'middle' : (e[0] > cx ? 'start' : 'end');
+      return '<text class="pf-lab" x="' + e[0].toFixed(1) + '" y="' + (e[1] + 4).toFixed(1) + '" text-anchor="' + anchor + '">' +
+        c.esc(a.label) + ' <tspan class="pf-lab-v">' + Math.round(p.attrs[a.key]) + '</tspan></text>';
+    }).join('');
+    var desc = A.map(function (a) { return a.label + ' ' + Math.round(p.attrs[a.key]); }).join(', ');
+    return '<svg class="pf-radar" viewBox="-40 0 380 300" role="img" aria-label="' + c.esc(t('pf.radarAria') + ': ' + desc) + '">' +
+      rings + axes + '<polygon class="pf-shape" points="' + poly(val) + '"/>' + labels + '</svg>';
+  }
+
+  /* Lateral: héroe protagonista (el del dashboard), hero pool y especialización. */
+  function pfSide(state) {
+    var H = DCS.engine.heroes, p = state.player, out = '';
+    /* mismo criterio que el héroe del dashboard (cxFavHero, en otro módulo):
+       el más jugado del rol; si no hay mapas, el primero de los preferidos. */
+    var fav = null, top3 = H && H.topThree ? H.topThree(state) : [];
+    if (top3.length && H.get(top3[0].id)) {
+      var wr0 = top3[0].winrate || 0;
+      fav = { hero: H.get(top3[0].id), label: t('cx.fav'), detail: t('cx.favMaps', { maps: top3[0].maps, wr: Math.round(wr0 <= 1 ? wr0 * 100 : wr0) }) };
+    } else if (H && H.preferredHeroes) {
+      var pref = H.preferredHeroes(state);
+      if (pref.length) fav = { hero: pref[0], label: t('cx.favPref'), detail: '' };
+    }
+    if (fav) {
+      var hn = fav.hero.localized_name || fav.hero.name;
+      out += '<div class="pf-feat"><img src="' + c.esc(H.portraitUrl(fav.hero)) + '" alt="' + c.esc(t('heroes.portraitAlt', { name: hn }, hn)) + '" width="256" height="144" loading="lazy" decoding="async" ' +
+        'data-fallback="' + c.esc(H.portraitFallback(fav.hero)) + '" onerror="this.onerror=null;this.src=this.dataset.fallback">' +
+        '<div class="pf-feat-in"><span class="pf-feat-k">' + c.esc(fav.label) + '</span><b class="pf-feat-n">' + c.esc(hn) + '</b>' +
+        (fav.detail ? '<span class="pf-feat-d">' + c.esc(fav.detail) + '</span>' : '') + '</div></div>';
+    } else {
+      out += c.empty(t('heroes.empty'));
+    }
+    var list = H && H.poolList ? H.poolList(state).slice(0, 5) : [], prof = H && H.poolProfile ? H.poolProfile(state) : null;
+    if (list.length) {
+      out += '<h4 class="pf-h4">' + c.esc(t('heroPool.title')) + ' · ' + c.esc(t('heroPool.mastery')) + '</h4><div class="pf-pool">' +
+        list.map(function (x) {
+          var hero = H.get(x.id), name = hero ? hero.localized_name : ('#' + x.id);
+          return '<div class="pf-pool-row">' + (hero ? '<img src="' + c.esc(H.portraitUrl(hero)) + '" alt="" width="48" height="27" loading="lazy" decoding="async" data-fallback="' +
+            c.esc(H.portraitFallback(hero)) + '" onerror="this.onerror=null;this.src=this.dataset.fallback">' : '') +
+            '<span class="pf-pool-n">' + c.esc(name) + (x.signature ? ' <span class="pf-sig" title="' + c.esc(t('heroPool.signature')) + '">★</span>' : '') + '</span>' +
+            c.bar(Math.min(100, x.xp), 100, x.xp >= 60 ? 'hi' : (x.xp >= 45 ? 'mid' : 'lo')) +
+            '<span class="pf-pool-v">' + Math.round(x.xp) + '</span></div>';
+        }).join('') + '</div>';
+    }
+    /* Especialización: lectura del perfil + el mismo selector de foco del
+       entrenamiento (acción hero-focus existente, solo con la ventana abierta). */
+    var foc = p.heroFocus || 'balanced', open = DCS.engine.progression.planWindow(state);
+    out += '<h4 class="pf-h4">' + c.esc(t('pf.specialization')) + '</h4>' +
+      (prof ? '<p class="small">' + c.esc(t('heroPool.profileLine', { label: t('heroPool.profile.' + prof.label), depth: prof.depth, top: Math.round(prof.top) })) + '</p>' : '') +
+      '<div class="dec-opts" role="group" aria-label="' + c.esc(t('heroPool.focusTitle')) + '">' +
+      ['specialist', 'balanced', 'generalist'].map(function (f) {
+        return open
+          ? '<button type="button" class="btn btn-sm' + (f === foc ? ' btn-primary' : ' btn-ghost') + '" data-action="hero-focus" data-value="' + f +
+            '" aria-pressed="' + (f === foc ? 'true' : 'false') + '">' + c.esc(t('heroPool.focus.' + f + '.name')) + '</button>'
+          : (f === foc ? c.badge(t('heroPool.focus.' + f + '.name'), 'info') : '');
+      }).join('') + '</div>' +
+      (open ? '' : '<p class="muted small">' + c.esc(t('heroPool.focusLocked')) + '</p>');
+    return c.card({ title: t('pf.heroes'), body: '<div class="pf-side">' + out + '</div>' });
+  }
 
   /* PERSONA-01: rasgos de personalidad (lectura del estado) */
   var PERSONA_KEYS = ['leadership', 'discipline', 'ambition', 'resilience', 'communication', 'competitiveness', 'adaptability'];
