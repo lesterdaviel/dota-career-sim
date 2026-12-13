@@ -1184,14 +1184,26 @@ a { color: var(--ember); }
    ============================================================ */
 .app { position: relative; z-index: 1; min-height: 100vh; display: flex; flex-direction: column; }
 
+/* UI-02: cabecera única (app.topbar): fila de identidad/HUD/acciones +
+   grupos de navegación + subpestañas del grupo activo. */
 .topbar {
   position: sticky; top: 0; z-index: var(--z-sticky);
-  display: flex; align-items: center; gap: 16px;
-  padding: 0 16px; height: 58px;
-  background: rgba(9, 12, 18, .88);
+  flex: none;
+  background: color-mix(in srgb, var(--surface-ink) 88%, transparent);
   backdrop-filter: blur(14px);
-  border-bottom: 1px solid var(--line);
 }
+.topbar::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--metal-edge); pointer-events: none; }
+.topbar-row {
+  display: flex; align-items: center; gap: var(--sp-4);
+  padding: 0 var(--sp-5); height: 58px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.mode-chip {
+  flex: none; font-size: var(--fz-label); font-weight: var(--fw-semibold); text-transform: uppercase;
+  letter-spacing: var(--track-label); color: var(--copper-text);
+  border: 1px solid rgba(201, 119, 63, .45); border-radius: var(--radius-s); padding: 2px var(--sp-2);
+}
+.topbar-menu { flex: none; white-space: nowrap; }
 
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; letter-spacing: .16em; font-size: var(--fz-label); text-transform: uppercase; }
 .brand i { width: 4px; height: 20px; background: var(--ember); display: block; transform: skewX(-14deg); box-shadow: 6px 0 0 -1px rgba(255, 107, 61, .35); }
@@ -1248,37 +1260,36 @@ a { color: var(--ember); }
 .hud-k { font-size: var(--fz-label); text-transform: uppercase; letter-spacing: .1em; color: var(--text-3); }
 .hud-v { font-family: var(--mono); font-size: var(--fz-sm); font-weight: 700; line-height: 1.2; }
 
-.shell { flex: 1; display: flex; align-items: flex-start; }
+.shell { flex: 1; display: flex; justify-content: center; align-items: flex-start; min-width: 0; }
 
+/* UI-02: filas horizontales (grupos y subpestañas). Desplazables si no caben. */
 .nav {
-  width: 194px; flex: none; padding: 16px 8px; position: sticky; top: 58px;
-  border-right: 1px solid var(--line-soft); min-height: calc(100vh - 58px);
-  /* La navegación es cromo: se hunde medio escalón para que el
-     contenido lea como la zona iluminada. */
-  background: #090d13;
+  display: flex; align-items: stretch; gap: var(--sp-1);
+  padding: 0 var(--sp-5); overflow-x: auto; overflow-y: hidden;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch;
 }
+.nav::-webkit-scrollbar { display: none; }
 .nav button {
-  position: relative; display: flex; align-items: center; gap: 8px; width: 100%;
-  background: none; border: 0; border-radius: var(--radius-s);
-  color: var(--text-2); padding: 8px 12px; cursor: pointer; text-align: left;
-  font-size: var(--fz-nav); font-weight: 600; letter-spacing: .01em;
-  transition: background .16s, color .16s, transform .16s;
+  position: relative; flex: none; display: inline-flex; align-items: center; gap: var(--sp-2);
+  min-height: var(--h-row); padding: 0 var(--sp-4);
+  background: none; border: 0; border-radius: 0; cursor: pointer; white-space: nowrap;
+  color: var(--text-2); text-transform: uppercase; letter-spacing: var(--track-label);
 }
+.nav-groups button { font-family: var(--bx-display); font-size: var(--fz-nav); font-weight: var(--fw-bold); }
+.nav-groups button.active { color: var(--text); background: linear-gradient(180deg, transparent, rgba(201, 119, 63, .14)); }
+.nav-sub { border-top: 1px solid var(--line-soft); background: rgba(255, 255, 255, .015); }
+.nav-sub button { min-height: 36px; padding: 0 var(--sp-3); font-size: var(--fz-meta); font-weight: var(--fw-semibold); color: var(--text-3); }
+.nav-sub button.active { color: var(--text); }
 @media (hover: hover) and (pointer: fine) {
-.nav button:hover { background: var(--panel); color: var(--text); transform: translateX(2px); }
+.nav button:hover { color: var(--text); }
 }
-.nav button.active {
-  background: linear-gradient(90deg, rgba(255, 107, 61, .18), rgba(255, 107, 61, .08));
-  color: var(--text); font-weight: 700;
+.nav button.active::after {
+  content: ""; position: absolute; left: var(--sp-3); right: var(--sp-3); bottom: 0; height: 2px;
+  background: var(--copper); box-shadow: 0 0 10px rgba(201, 119, 63, .55);
 }
-.nav button:focus-visible { outline: 2px solid var(--ember); outline-offset: -2px; }
-.nav button.active::before {
-  content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px;
-  background: var(--ember); border-radius: 0 3px 3px 0; box-shadow: 0 0 12px rgba(255, 107, 61, .6);
-}
-.nav .nav-sep { height: 1px; background: var(--line-soft); margin: 12px 8px; }
+.nav button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 
-.main { flex: 1; min-width: 0; width: 100%; padding: 24px 24px 112px; max-width: 1200px; }
+.main { flex: 1; min-width: 0; width: 100%; padding: var(--sp-5) var(--sp-5) 112px; max-width: 1680px; }
 
 .page-head { margin-bottom: 16px; display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
 .page-head h2 {
@@ -1581,14 +1592,26 @@ a { color: var(--ember); }
    BARRA DE AVANCE + PROGRESO DE TEMPORADA
    ============================================================ */
 .advance {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-sticky);
   display: flex; align-items: center; gap: 16px;
-  padding: 12px 20px;
-  background: rgba(9, 12, 18, .92); backdrop-filter: blur(14px);
+  padding: 12px var(--sp-5);
+  background: color-mix(in srgb, var(--surface-ink) 92%, transparent); backdrop-filter: blur(14px);
   border-top: 1px solid var(--line);
 }
 .advance .hint { color: var(--text-3); font-size: var(--fz-meta); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .advance .spacer { flex: 1; }
+/* UI-02: bandeja y recordatorio de atajos en la barra inferior */
+.adv-inbox {
+  flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--h-row); padding: 0 var(--sp-3);
+  background: none; border: 1px solid var(--line); border-radius: var(--radius-s); cursor: pointer;
+  color: var(--text-2); font-size: var(--fz-meta); font-weight: var(--fw-semibold); text-transform: uppercase; letter-spacing: var(--track-label);
+}
+.adv-inbox.active { color: var(--text); border-color: var(--copper); box-shadow: inset 0 -2px 0 var(--copper); }
+.adv-inbox:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .adv-inbox:hover { color: var(--text); border-color: var(--copper); } }
+.adv-keys { flex: none; color: var(--text-3); font-size: var(--fz-label); white-space: nowrap; }
+.adv-keys kbd { font-family: var(--mono); font-size: var(--fz-label); border: 1px solid var(--line); border-radius: 2px; padding: 0 4px; }
+@media (max-width: 1024px) { .adv-keys { display: none; } }
 
 .phase-track { display: flex; align-items: center; gap: 0; }
 .phase-step { display: flex; align-items: center; gap: 0; }
@@ -3376,6 +3399,15 @@ a { color: var(--ember); }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .finance-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hud-item:nth-child(n+4) { display: none; }
+  /* UI-02 · tablet: HUD compacto; la acción principal (menú) nunca se oculta */
+  .topbar-row { gap: var(--sp-3); padding: 0 var(--sp-4); }
+  .nav { padding: 0 var(--sp-4); }
+  .identity { flex: 1 1 0; min-width: 0; }
+  .identity .meta, .topbar .brand span { display: none; }
+  .main { padding-left: var(--sp-4); padding-right: var(--sp-4); }
+}
+@media (max-width: 900px) {
+  .hud-item:nth-child(n+2) { display: none; }
 }
 
 @media (max-width: 768px) {
@@ -3391,14 +3423,18 @@ a { color: var(--ember); }
     height: 100dvh;
     overflow: hidden;
   }
-  .topbar {
-    flex: none;
+  .topbar-row {
     height: auto;
     min-height: 52px;
-    padding: 8px 12px;
-    padding-top: max(8px, env(safe-area-inset-top));
+    padding: 4px 12px;
+    padding-top: max(4px, env(safe-area-inset-top));
     gap: 8px;
   }
+  /* El menú principal queda como icono táctil (el texto sigue siendo su nombre accesible). */
+  .topbar .topbar-menu { position: relative; flex: none; width: var(--h-row); min-width: var(--h-row); min-height: var(--h-row); padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+  .topbar .topbar-menu::before { content: "\2302"; font-size: var(--fz-stat); line-height: 1; }
+  .topbar .topbar-menu-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .topbar-right .badge { flex-shrink: 0; white-space: nowrap; }
   .brand { font-size: var(--fz-label); letter-spacing: .1em; }
   .identity { flex: 1 1 0; min-width: 0; }
   .identity .nick { font-size: var(--fz-body); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -3426,49 +3462,19 @@ a { color: var(--ember); }
     padding: 16px 16px 20px;
   }
 
+  /* UI-02 · móvil: los 6 grupos en una fila desplazable bajo la cabecera
+     (la barra inferior queda para bandeja y acciones). */
   .nav {
-    position: static;
-    top: auto;
-    bottom: auto;
-    order: 2;
-    width: 100%;
-    min-height: 0;
-    flex: none;
-    display: flex;
-    flex-wrap: nowrap;
-    gap: 8px;
-    overflow-x: auto;
-    overflow-y: hidden;
-    padding: 8px 8px;
-    border-right: 0;
-    border-top: 1px solid var(--line);
-    background: rgba(8, 10, 15, .97);
-    backdrop-filter: blur(14px);
-    z-index: 35;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
+    padding: 0 var(--sp-2);
     scroll-snap-type: x proximity;
     scroll-padding: 0 32px;
-    -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent);
-    mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent);
+    -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 24px), transparent);
+    mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 24px), transparent);
   }
-  .nav::-webkit-scrollbar { display: none; }
-  .nav button {
-    flex: 0 0 auto;
-    width: auto;
-    min-height: 44px;
-    padding: 8px 16px;
-    font-size: var(--fz-sm);
-    white-space: nowrap;
-    justify-content: center;
-    scroll-snap-align: center;
-  }
-  .nav button:hover { transform: none; }
-  .nav button.active::before {
-    left: 12px; right: 12px; top: auto; bottom: 4px;
-    width: auto; height: 2px; border-radius: 2px;
-  }
-  .nav .nav-sep { display: none; }
+  .nav button { padding: 0 var(--sp-3); scroll-snap-align: center; }
+  .nav-sub button { min-height: var(--h-row); }
+  .adv-inbox { min-width: var(--h-row); justify-content: center; padding: 0 var(--sp-2); }
+  .adv-inbox-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
   .advance {
     position: static;
@@ -3483,7 +3489,8 @@ a { color: var(--ember); }
   .phase-track { margin-right: auto; }
   .phase-line { width: 10px; }
   .advance .btn {
-    flex: 1 1 100%;
+    flex: 1 1 0;
+    min-width: 0;
     min-height: 48px;
     padding: 12px 16px;
     font-size: var(--fz-body);
@@ -3858,7 +3865,7 @@ a { color: var(--ember); }
   /* --- CABECERA: causa real del solape ---
      .identity crecía sin recortar y se metía debajo de .topbar-right.
      Se recorta el nick, que es lo único elástico. */
-  #root[data-view="dashboard"] .topbar {
+  #root[data-view="dashboard"] .topbar-row {
     min-height: 48px;
     padding: var(--sp-2) var(--sp-3);
     padding-top: max(var(--sp-2), env(safe-area-inset-top));
@@ -3875,27 +3882,6 @@ a { color: var(--ember); }
     gap: var(--sp-2);
     min-width: 0;
   }
-
-  /* --- NAVEGACIÓN: más secciones visibles + señal de scroll ---
-     La máscara deja claro que la tira continúa. Ir al elemento activo
-     sigue siendo manual: eso pide JS y queda fuera del piloto. */
-  #root[data-view="dashboard"] .nav {
-    scroll-padding-inline: var(--sp-3);
-    -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 32px), transparent 100%);
-    mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 32px), transparent 100%);
-  }
-  #root[data-view="dashboard"] .nav button {
-    min-height: var(--h-row);
-    padding: 0 var(--sp-3);
-    font-size: var(--fz-label);
-    letter-spacing: .04em;
-    scroll-snap-align: start;
-  }
-  #root[data-view="dashboard"] .nav button.active {
-    color: var(--text);
-    box-shadow: inset 0 -2px 0 var(--accent);
-  }
-
   /* --- REJILLA: 2 columnas siempre (era 1 y provocaba 5 pantallas) --- */
   #root[data-view="dashboard"] .kpis,
   #root[data-view="dashboard"] .tiles {
@@ -3990,7 +3976,7 @@ a { color: var(--ember); }
      alto, 31 % de cromo). Se recupera espacio apretando márgenes y
      tracking —no ocultando el selector de idioma ni la marca—, que es
      lo que hacía falta: unos 46px. */
-  #root[data-view="dashboard"] .topbar {
+  #root[data-view="dashboard"] .topbar-row {
     flex-wrap: nowrap;
     padding: 0 var(--sp-3);
     gap: var(--sp-2);
@@ -4310,6 +4296,9 @@ a { color: var(--ember); }
 }
 @media (max-width: 400px) {
   .topbar .brand span, .topbar .brand b { display: none; }
+}
+@media (max-width: 480px) {
+  .topbar .mode-chip { display: none; }
 }
 .about-top-actions { display: flex; align-items: center; gap: 8px; }
 @media (max-width: 720px) {
@@ -5399,10 +5388,13 @@ a { color: var(--ember); }
 #root[data-view="dashboard"] .main { max-width: 1680px; }
 .cx { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); margin-bottom: var(--sp-5); }
 @media (min-width: 1100px) {
-  .cx { grid-template-columns: minmax(0, 1.75fr) minmax(320px, 1fr); grid-template-areas: "stage action" "status action"; align-items: start; }
+  /* UI-02: el estado competitivo ocupa el ancho completo bajo escenario y acción (sin vacío) */
+  .cx { grid-template-columns: minmax(0, 1.75fr) minmax(320px, 1fr); grid-template-areas: "stage action" "status status"; align-items: stretch; }
   .cx-stage { grid-area: stage; }
   .cx-status { grid-area: status; }
-  .cx-action { grid-area: action; position: sticky; top: var(--sp-4); }
+  .cx-status .cx-grid { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+  .cx-status .cx-cell--wide { grid-column: auto; }
+  .cx-action { grid-area: action; }
 }
 .cx-stage {
   --club: var(--tier3);
@@ -21645,13 +21637,16 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   S.mgrHub = function () {
     var ms = DCS.game.manager.state, o = DCS.game.manager.summary();
     var last = ms.mgrCareer.log[ms.mgrCareer.log.length - 1];
-    return '<div class="app"><main class="main mgr-hub">' +
+    /* UI-02: misma cabecera que el modo jugador, sin HUD ni navegación de jugador */
+    return '<div class="app" data-mode="manager">' +
+      DCS.ui.app.topbar({ mode: 'manager', nick: ms.manager.nick, meta: c.esc(o.name), actions: c.btn(c.esc(t('mgr.back')), 'mgr-home', { variant: 'ghost' }) }) +
+      '<main class="main mgr-hub">' +
       '<header class="page-head"><div class="kicker">' + c.esc(t('mgr.mode')) + ' · ' + c.esc(t('mgr.proto')) + '</div>' +
       '<h2>' + c.esc(ms.manager.nick) + ' · ' + c.esc(o.name) + '</h2>' +
       '<p class="muted">' + c.esc(t('mgr.since', { year: ms.mgrCareer.since })) + ' — ' + c.esc(t('mgr.hubSub')) + '</p>' +
       (last ? '<p>' + c.esc(t(last.k, mgrFmt(last.p))) + '</p>' : '') + '</header>' +
       mgrOrgCard(o, true) + mgrFinanceCard(DCS.game.manager.finance()) + mgrSquadCard(DCS.game.manager.roster()) + mgrMarketCard((DCS.ui.app && DCS.ui.app.mgrMarketRole) || D.ROLE_LIST[0]) + mgrPowers() +
-      '<div class="row">' + c.btn(c.esc(t('mgr.back')), 'mgr-home') + ' ' + c.btn(c.esc(t('mgr.export')), 'mgr-export') + '</div></main></div>';
+      '<div class="row">' + c.btn(c.esc(t('mgr.export')), 'mgr-export') + '</div></main></div>';
   };
 
   S.about = function () {
@@ -25362,14 +25357,34 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       if (!cat.ui.mainNav) cat.ui.mainNav = UX_I18N[code].mainNav;
       if (!cat.nav.trophies) cat.nav.trophies = UX_I18N[code].trophies;
     });
-  }
-  var NAV_IDS = ['dashboard', 'profile', 'team', 'season', 'tournaments', 'ranking', 'finances', 'offers', 'inbox', 'career', 'legacy'];
-  var PHASE_IDS = ['preseason', 'competition', 'review', 'market', 'yearEnd'];
-  function navItems() {
-    return NAV_IDS.map(function (id) {
-      return { id: id, label: t('nav.' + id) };
+    /* UI-02: grupos de la navegación superior, menú principal, modos y atajos. */
+    var UI02_I18N = {
+      es: { navGroup: { home: 'Inicio', profile: 'Perfil', team: 'Equipo', competition: 'Competición', market: 'Mercado', career: 'Carrera' },
+        ui: { mainMenu: 'Menú principal', subNav: 'Apartados de la sección', modePlayer: 'Jugador', modeManager: 'Manager', keysNav: 'secciones', keysAdvance: 'avanzar', keySpace: 'Espacio' } },
+      en: { navGroup: { home: 'Home', profile: 'Profile', team: 'Team', competition: 'Competition', market: 'Market', career: 'Career' },
+        ui: { mainMenu: 'Main menu', subNav: 'Section pages', modePlayer: 'Player', modeManager: 'Manager', keysNav: 'sections', keysAdvance: 'advance', keySpace: 'Space' } }
+    };
+    ['es', 'en'].forEach(function (code) {
+      var cat = DCS.i18n.catalogs[code];
+      if (!cat) return;
+      ['navGroup', 'ui'].forEach(function (ns) {
+        cat[ns] = cat[ns] || {};
+        var src = UI02_I18N[code][ns];
+        for (var k in src) if (!cat[ns][k]) cat[ns][k] = src[k];
+      });
     });
   }
+  /* UI-02: navegación superior por grupos (la bandeja vive en la barra inferior).
+     data-value del grupo = su primera vista; las rutas no cambian. */
+  var NAV_GROUPS = [
+    { id: 'home', views: ['dashboard'] },
+    { id: 'profile', views: ['profile', 'trophies'] },
+    { id: 'team', views: ['team'] },
+    { id: 'competition', views: ['season', 'tournaments', 'ranking'] },
+    { id: 'market', views: ['offers'] },
+    { id: 'career', views: ['career', 'finances', 'legacy'] }
+  ];
+  var PHASE_IDS = ['preseason', 'competition', 'review', 'market', 'yearEnd'];
   function phaseItems() {
     return PHASE_IDS.map(function (id) {
       return { id: id, label: t('phase.' + id) };
@@ -25466,20 +25481,32 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         (scroll horizontal en móvil). Solo re-centra cuando cambia la
         pantalla, para no pelear con un swipe manual del usuario. */
     wireNav: function () {
-      var nav = app.root.querySelector('.nav');
-      if (!nav) return;
-      /* UX-01: render() recrea la barra (scroll a 0) en cada repintado,
+      /* UX-01: render() recrea las barras (scroll a 0) en cada repintado,
          también al usar un filtro dentro de la pantalla. Se recentra
-         siempre la sección activa, solo dentro de la barra: sin
-         scrollIntoView, que podía mover la página entera. */
-      var active = nav.querySelector('button.active');
-      if (!active) return;
-      if (nav.scrollWidth > nav.clientWidth) {
-        nav.scrollLeft = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
-      }
-      if (nav.scrollHeight > nav.clientHeight) {
-        nav.scrollTop = active.offsetTop - (nav.clientHeight - active.offsetHeight) / 2;
-      }
+         siempre el elemento activo, solo dentro de su fila (grupos y
+         subpestañas): sin scrollIntoView, que podía mover la página. */
+      var navs = app.root.querySelectorAll ? app.root.querySelectorAll('.nav') : [];
+      Array.prototype.forEach.call(navs, function (nav) {
+        var active = nav.querySelector('button.active');
+        if (active && nav.scrollWidth > nav.clientWidth) {
+          nav.scrollLeft = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
+        }
+      });
+    },
+
+    /** UI-02: cabecera única del juego (modo jugador y modo manager).
+        o = { mode, nick, chip, meta, hud, year, actions, nav } (html ya escapado salvo nick). */
+    topbar: function (o) {
+      return '<header class="topbar">' +
+        '<div class="topbar-row">' +
+        '<div class="brand"><i></i><span>DOTA 2</span><b>CAREER</b></div>' +
+        '<span class="mode-chip">' + c.esc(t(o.mode === 'manager' ? 'ui.modeManager' : 'ui.modePlayer')) + '</span>' +
+        '<div class="identity"><span class="nick">' + c.esc(o.nick) + '</span>' + (o.chip || '') +
+        (o.meta ? '<span class="meta">' + o.meta + '</span>' : '') + '</div>' +
+        '<div class="topbar-right">' + (o.hud || '') +
+        (DCS.i18n ? DCS.i18n.langSwitch({ className: 'lang-switch topbar-lang' }) : '') +
+        (o.year != null ? c.badge(o.year, 'info') : '') + (o.actions || '') + '</div>' +
+        '</div>' + (o.nav || '') + '</header>';
     },
 
     shell: function (state) {
@@ -25501,27 +25528,36 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         default: body = S.dashboard(state);
       }
 
-      var nav = navItems().map(function (n) {
-        var badge = '';
-        var label = n.label;
-        if (n.id === 'inbox') {
-          label = '<span class="nav-inbox-ico" aria-hidden="true">✉</span> ' + label;
+      /* UI-02: grupo activo = el que contiene la vista (la bandeja no tiene grupo;
+         una vista desconocida pinta el Dashboard, así que activa Inicio). */
+      var view = app.view;
+      var group = null;
+      if (view !== 'inbox') {
+        NAV_GROUPS.forEach(function (g) { if (g.views.indexOf(view) >= 0) group = g; });
+        if (!group) group = NAV_GROUPS[0];
+      }
+      var navBadge = function (id) {
+        if (id === 'offers' && state.offers && state.offers.length) {
+          return ' <span class="badge badge-gold">' + state.offers.length + '</span>';
         }
-        if (n.id === 'offers' && state.offers && state.offers.length) {
-          badge = ' <span class="badge badge-gold">' + state.offers.length + '</span>';
+        if (id === 'tournaments' && state.season && state.season.liveTour) {
+          return ' <span class="badge badge-gold">' + t(state.season.liveTour.done ? 'nav.closing' : 'nav.live') + '</span>';
         }
-        if (n.id === 'inbox' && DCS.engine.inbox) {
-          var ur = DCS.engine.inbox.unreadCount(state);
-          if (ur) badge = ' <span class="badge badge-gold">' + ur + '</span>';
-        }
-        if (n.id === 'tournaments' && state.season && state.season.liveTour) {
-          badge = state.season.liveTour.done
-            ? ' <span class="badge badge-gold">' + t('nav.closing') + '</span>'
-            : ' <span class="badge badge-gold">' + t('nav.live') + '</span>';
-        }
-        return '<button data-action="nav" data-value="' + n.id + '" class="' +
-          (app.view === n.id ? 'active' : '') + '"' + (app.view === n.id ? ' aria-current="page"' : '') + '>' + label + badge + '</button>';
-      }).join('');
+        return '';
+      };
+      var navBtn = function (value, label, on, badge) {
+        return '<button data-action="nav" data-value="' + value + '"' + (on ? ' class="active" aria-current="page"' : '') + '>' +
+          '<span>' + c.esc(label) + '</span>' + badge + '</button>';
+      };
+      var groupsNav = '<nav class="nav nav-groups" aria-label="' + c.esc(t('ui.mainNav', null, 'Secciones')) + '">' +
+        NAV_GROUPS.map(function (g) {
+          var badge = g.views.map(navBadge).join('');
+          return navBtn(g.views[0], t('navGroup.' + g.id), g === group, badge);
+        }).join('') + '</nav>';
+      var subNav = group && group.views.length > 1
+        ? '<nav class="nav nav-sub" aria-label="' + c.esc(t('ui.subNav')) + '">' +
+          group.views.map(function (id) { return navBtn(id, t('nav.' + id), id === view, navBadge(id)); }).join('') + '</nav>'
+        : '';
 
       var last = state.career.lastRating;
       var hud = '<div class="hud">' +
@@ -25533,24 +25569,20 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         '<div class="hud-item"><span class="hud-k">$</span><span class="hud-v">' + fmt.money(DCS.engine.finance.snapshot(state).cash) + '</span></div>' +
         '</div>';
 
-      return '<div class="app">' +
-        '<header class="topbar">' +
-        '<div class="brand"><i></i><span>DOTA 2</span><b>CAREER</b></div>' +
-        '<div class="identity"><span class="nick">' + c.esc(p.nick) + '</span>' +
-        c.posChip(p.role, true) +
-        '<span class="meta">' + (team ? c.teamMark(team, 'sm') : t('common.freeAgent')) + '</span></div>' +
-        '<div class="topbar-right">' + hud +
-        (DCS.i18n ? DCS.i18n.langSwitch({ className: 'lang-switch topbar-lang' }) : '') +
-        c.badge(state.year, 'info') + '</div></header>' +
+      return '<div class="app" data-mode="player">' +
+        app.topbar({
+          mode: 'player', nick: p.nick, chip: c.posChip(p.role, true),
+          meta: team ? c.teamMark(team, 'sm') : t('common.freeAgent'),
+          hud: hud, year: state.year,
+          actions: '<button class="btn btn-ghost topbar-menu" data-action="go-home"><span class="topbar-menu-l">' + c.esc(t('ui.mainMenu')) + '</span></button>',
+          nav: groupsNav + subNav
+        }) +
 
         /* UX-01: un h1 por pantalla. Si la pantalla no pinta uno visible
            (el Dashboard sí), va uno oculto con el nombre de la sección. */
         (body.indexOf('<h1') >= 0 ? '' :
           '<h1 class="bx-sr">' + c.esc(t('nav.' + app.view, null, app.view)) + '</h1>') +
-        '<div class="shell"><nav class="nav" aria-label="' + c.esc(t('ui.mainNav', null, 'Secciones')) + '">' + nav +
-        '<div class="nav-sep"></div>' +
-        '<button data-action="go-home">' + t('common.home') + '</button>' +
-        '</nav><main class="main">' + body + '</main></div>' +
+        '<div class="shell"><main class="main">' + body + '</main></div>' +
 
         app.advanceBar(state) +
         '</div>';
@@ -25571,9 +25603,22 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       return html + '</div><span class="phase-name">' + c.esc(phaseItems()[idx].label) + '</span>';
     },
 
+    /** UI-02: apertura común de la barra inferior: bandeja (con no leídos)
+        y recordatorio de atajos (solo escritorio, por CSS). */
+    advanceOpen: function (state) {
+      var on = app.view === 'inbox';
+      var ur = DCS.engine.inbox ? DCS.engine.inbox.unreadCount(state) : 0;
+      return '<div class="advance">' +
+        '<button class="adv-inbox' + (on ? ' active' : '') + '" data-action="nav" data-value="inbox"' + (on ? ' aria-current="page"' : '') + '>' +
+        '<span class="nav-inbox-ico" aria-hidden="true">✉</span><span class="adv-inbox-l">' + c.esc(t('nav.inbox')) + '</span>' +
+        (ur ? ' <span class="badge badge-gold">' + ur + '</span>' : '') + '</button>' +
+        '<span class="adv-keys" aria-hidden="true"><kbd>1</kbd>–<kbd>0</kbd> ' + c.esc(t('ui.keysNav')) +
+        ' · <kbd>' + c.esc(t('ui.keySpace')) + '</kbd> ' + c.esc(t('ui.keysAdvance')) + '</span>';
+    },
+
     advanceBar: function (state) {
       if (state.finished) {
-        return '<div class="advance">' +
+        return app.advanceOpen(state) +
           '<span class="hint">' + t('game.careerFinished', null, 'Carrera finalizada') + (state.legacy ? ' · ' + c.esc(state.legacy.category) : '') + '</span>' +
           '<span class="spacer"></span>' +
           c.btn(t('nav.legacy', null, 'Ver legado'), 'nav', { value: 'legacy' }) +
@@ -25583,7 +25628,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       if (state.pending && state.pending.type === 'tournament') {
         var live = state.season && state.season.liveTour;
         if (app.view !== 'tournaments') {
-          return '<div class="advance"><span class="hint">' + t('ui.seriesPendingHint', null, 'Serie pendiente en Torneos') + '</span><span class="spacer"></span>' +
+          return app.advanceOpen(state) + '<span class="hint">' + t('ui.seriesPendingHint', null, 'Serie pendiente en Torneos') + '</span><span class="spacer"></span>' +
             c.btn(t('ui.goToTournament', null, 'Ir al torneo'), 'nav', { value: 'tournaments', variant: 'primary' }) + '</div>';
         }
         /* Un único CTA (el primario de tourView): el resto vive en el
@@ -25591,17 +25636,17 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         if (live && DCS.ui.tourView) {
           var tvNext = DCS.engine.tournaments.peek(live);
           var tvCta = DCS.ui.tourView.ctaLabel(live, tvNext);
-          return '<div class="advance"><span class="hint">' + c.esc(DCS.ui.tourView.kicker(live, tvNext)) + '</span><span class="spacer"></span>' +
+          return app.advanceOpen(state) + '<span class="hint">' + c.esc(DCS.ui.tourView.kicker(live, tvNext)) + '</span><span class="spacer"></span>' +
             c.btn(c.esc(tvCta.label), tvCta.action, { variant: 'primary' }) + '</div>';
         }
-        return '<div class="advance"><span class="hint">' + t('tour.seriesInProgress') + '</span></div>';
+        return app.advanceOpen(state) + '<span class="hint">' + t('tour.seriesInProgress') + '</span></div>';
       }
       if (state.pending) {
-        return '<div class="advance"><span class="hint">' + t('tour.decisionPending') + '</span>' +
+        return app.advanceOpen(state) + '<span class="hint">' + t('tour.decisionPending') + '</span>' +
           '<span class="spacer"></span>' + c.btn(t('common.resolve'), 'show-pending', { variant: 'primary' }) + '</div>';
       }
       var offersPending = state.offers && state.offers.length;
-      return '<div class="advance">' +
+      return app.advanceOpen(state) +
         app.phaseTrack(state) +
         '<span class="spacer"></span>' +
         (offersPending

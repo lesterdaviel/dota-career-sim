@@ -458,3 +458,34 @@ peso extra en un HTML que se publica tal cual.
 `design-demos/ui01-baseline/` guarda las capturas de referencia
 `before-*` / `after-*` a 1366 y 1920 px de ancho para comparar regresiones
 visuales de este ticket.
+
+## Addendum · UI-02 (13/12/2026)
+
+**Navegación por grupos** (`NAV_GROUPS`; cada grupo navega a su primera vista, rutas sin cambios):
+
+| Grupo | Vistas |
+|---|---|
+| Inicio / Home | dashboard |
+| Perfil / Profile | profile, trophies |
+| Equipo / Team | team |
+| Competición / Competition | season, tournaments, ranking |
+| Mercado / Market (badge ofertas) | offers |
+| Carrera / Career | career, finances, legacy |
+
+Grupo activo = el que contiene `app.view` (`aria-current="page"`). Si el grupo tiene ≥2 vistas,
+segunda fila de subpestañas (mayúsculas, `--track-label`, subrayado `--copper`). Badge de torneo en vivo
+en Competición. Atajos 1–0 y Espacio sin cambios.
+
+**Cabecera única** `app.topbar(o)`: fila marca + chip de modo + identidad + HUD + idioma + año + acción
+(«Menú principal», `go-home`) y debajo las filas de navegación. La usan `app.shell` (`data-mode="player"`)
+y `S.mgrHub` (`data-mode="manager"`, sin HUD ni navegación, acción `mgr-home`). Fondo `--surface-ink`
+translúcido, filete `--metal-edge`, `z-index: var(--z-sticky)`.
+
+**Barra inferior** (`app.advanceOpen`): bandeja ✉ con no leídos en todas las ramas de `advanceBar`
+(activa con `aria-current` en la vista inbox, que no marca grupo) + recordatorio de atajos solo ≥1025px.
+
+**Breakpoints**: ≥1025 topbar de 2 filas + subpestañas, `.main` hasta 1680px centrado. 769–1024 igual con HUD
+compacto (≤900 solo un ítem), sin club en la identidad. ≤768 los 6 grupos en una fila desplazable bajo la
+cabecera (elegida frente a barra inferior para no competir con `.advance`), subpestañas desplazables a 44px,
+menú principal como icono, bandeja como icono con badge, botones de avance en una fila. Sin barra lateral.
+Dashboard ≥1100: «Estado competitivo» ocupa el ancho completo bajo escenario y acción.
