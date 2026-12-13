@@ -41,6 +41,15 @@ if [ -z "$remote" ]; then row "dominios remotos" PASS "solo flagcdn, Google Font
 fzlit=$(grep -oE 'font-size: *[0-9.]+px' "$MONO" | grep -oE '[0-9.]+' | awk '$1 <= 22' | sort -u | tr '\n' ' ')
 if [ -z "$fzlit" ]; then row "tokens de texto" PASS "sin font-size literal <= 22px"; else row "tokens de texto" FAIL "literales: $fzlit"; fi
 
+# c4) Fuentes locales (UI-01): cada woff2 de @font-face existe, hay licencias OFL y ya no se pide Google Fonts.
+fmiss=""
+for w in $(grep -oE 'url\("fonts/[^"]+\.woff2"\)' "$MONO" | sed 's/url("\(.*\)")/\1/' | sort -u); do [ -f "$w" ] || fmiss="$fmiss $w"; done
+nofl=$(ls fonts/OFL-*.txt 2>/dev/null | wc -l | tr -d ' ')
+gf=$(grep -c 'fonts\.googleapis' "$MONO")
+grep -q 'url("fonts/[^"]*\.woff2")' "$MONO" || fmiss=" (ningún @font-face local)"
+if [ -z "$fmiss" ] && [ "$nofl" -gt 0 ] && [ "$gf" = 0 ]; then row "fuentes locales" PASS "woff2 de @font-face presentes, $nofl licencias OFL, sin Google Fonts"
+else row "fuentes locales" FAIL "faltan:${fmiss:- ninguno} OFL=$nofl googleapis=$gf"; fi
+
 # d) Logos del catálogo: el monolito construye las rutas por concatenación, así que se valida la carpeta.
 nfiles=$(ls "$LOGOS/logos" 2>/dev/null | wc -l | tr -d ' ')
 narch=$(grep -c '"archivo"' "$LOGOS/equipos.json" 2>/dev/null)

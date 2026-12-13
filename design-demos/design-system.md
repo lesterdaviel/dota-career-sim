@@ -372,3 +372,89 @@ sustituyeron por el token.
 **Medido tras consolidar** (11 pantallas × 390/900/1440px, contra la versión
 anterior): 0 desbordamientos horizontales, 0 textos recortados nuevos,
 tamaño mínimo 12px, altura total de contenido +1,0 %.
+
+
+---
+
+## Addendum · UI-01 (13/12/2026)
+
+Dirección: cliente esports cinematográfico — negro azulado, cobre/rojo/dorado,
+metal sutil, paneles angulares. Sin tarjetas redondeadas, sin estética SaaS,
+sin neón. **Extiende** lo anterior: ningún token UX-03 se renombra.
+
+### Tipografía: comparativa y decisión
+
+| Papel | Antes | Después | Por qué |
+|---|---|---|---|
+| Display (titulares, marcadores, nombres de equipo/torneo) | Saira Condensed vía Google Fonts (petición externa) | **Barlow Condensed 600/700** local | Ancho medio 0,757×Arial frente a 0,750 de Saira (medido en Chrome): el layout apenas se mueve. Más sobria y legible en mayúsculas largas. |
+| Texto, UI y cifras | Segoe UI (solo Windows) + `--mono` de sistema | **Source Sans 3** variable (wght 200–900) con `tabular-nums` | Pesos reales en todo el rango (adiós a las falsas negritas 650/720/780 con Segoe estático); `tnum` verdadero verificado. Rajdhani descartada: sin cifras tabulares. |
+
+- Máximo dos familias. `--mono` conserva el nombre y ahora es `var(--sans)`:
+  las cifras se alinean por `font-variant-numeric: tabular-nums` (fijado en
+  `html, body`, `.num`, `td.num`, `.kpi-v`…), no por una monoespaciada.
+- Carga: `@font-face` locales en `fonts/` con `font-display: swap` y
+  `unicode-range` latin; `<link rel="preload">` **solo** para Source Sans 3.
+  Fallbacks métricos (`local()`) para que el swap no mueva el layout:
+  - "Source Sans 3 Fallback" = Arial · size-adjust 91.92% · ascent 111% · descent 43.5% · line-gap 0%.
+  - "Barlow Condensed Fallback" = Arial Narrow/Arial · size-adjust 92.37% · ascent 108.3% · descent 21.7% · line-gap 0%.
+- Pesos: el CSS solo usa 400/500/600/700 (70 valores no estándar
+  normalizados: ≤449→400, 450–549→500, 550–649→600, ≥650→700).
+- Espécimen antes/después: `design-demos/typography-specimen.html`.
+
+### Licencias
+
+Ambas familias bajo **SIL Open Font License 1.1**; textos oficiales de
+`google/fonts` en `fonts/OFL-SourceSans3.txt` (© 2010-2020 Adobe) y
+`fonts/OFL-BarlowCondensed.txt` (© 2017 The Barlow Project Authors).
+Origen y versión (fontsource 5.1.1, subset latin) en `fonts/README.md`.
+`tools/qa.sh` (check «fuentes locales») falla si falta un woff2 referenciado,
+si faltan las OFL o si reaparece `fonts.googleapis` en el monolito.
+
+### Tokens nuevos (`:root`)
+
+| Grupo | Tokens |
+|---|---|
+| Pesos | `--fw-regular` 400 · `--fw-medium` 500 · `--fw-semibold` 600 · `--fw-bold` 700 |
+| Tamaños | `--fz-hero` clamp(28px, 2.4vw+12px, 48px) · `--fz-section` clamp(18px, 1vw+12px, 24px) · `--fz-nav` 14px |
+| Tracking | `--track-label` .08em — solo etiquetas y tabs en mayúsculas |
+| Cobre/metal | `--copper` #c9773f · `--copper-2` #8f4a24 · `--copper-text` #f2b58a · `--metal-edge` (gradiente del filete superior) · `--surface-ink` #07090d |
+| Capas | `--z-base` 0 · `--z-raised` 1 · `--z-sticky` 30 (topbar ya lo usa) · `--z-overlay` 60 · `--z-modal` 70 · `--z-toast` 80 |
+| Breakpoints (referencia, no usables en `@media`) | `--bp-mobile` 768px · `--bp-tablet` 1024px · `--bp-wide` 1600px |
+| Forma | `--radius` 2px y `--radius-s` 2px (antes 12/7). Radios de paneles, tarjetas, botones, chips y modales → token. Se conservan 50%/999px y logos, banderas, retratos, iconos y barras. |
+| Estados | Sin tokens nuevos: `--win`, `--loss`, `--prize`, `--warn`, `--info`, `--accent`. |
+
+Jerarquía: `h1` en `--bx-display` 700 (lh 1.1); `.page-head h2` (título
+de pantalla) con `--fz-h1`, cuyo suelo sube a 28px (`clamp(28px, 3vw, 32px)`);
+`--fz-section` queda para cabeceras de sección; `.about-tagline` fija
+`--sans` sin mayúsculas; `.tab`, `.tile-label`, `.kpi-k` y `.card-head h3` en
+mayúsculas con `--track-label`; nav con `--fz-nav`; cuerpo lh 1.5.
+
+### Componentes pedidos → helper/clase real
+
+| Componente | Implementación real |
+|---|---|
+| GamePanel | `c.card` / `.card` (filete `--metal-edge` en `::before`, corte de esquina en `::after`; ninguno se usaba antes) |
+| SectionHeader | `.card-head` / `.page-head` |
+| StatIndicator | `c.kpi`, `c.tile`, `c.statBar` |
+| CompetitiveBadge | `c.tierBadge`, `c.levelBadge`, `c.badge` |
+| TeamIdentity | `c.teamMark` |
+| HeroPortrait | `DCS.engine.heroes.portraitUrl(hero)` (CDN de Steam) + `DCS.engine.heroes.portraitFallback` (SVG de iniciales sin red); las vistas pintan el `<img>` en línea, no hay helper UI propio |
+| GameButton | `c.btn` |
+| NavigationTab | `c.tabs` / `.nav` |
+| DataTable | `c.table` |
+| Tooltip | `[data-tip]` (CSS-only: hover con `(hover:hover)` y `:focus-visible`, máx. 32ch, `--z-overlay`, respeta `prefers-reduced-motion`) |
+| StatusBar | topbar HUD + `advanceBar` |
+| Estado vacío | `c.empty` → `.empty` (hueco delimitado con borde discontinuo) |
+| Carga | No aplica: el motor es síncrono |
+
+### Librerías evaluadas
+
+GSAP, ECharts, Three.js y Web Audio: **no**. CSS Grid/Flex, transiciones con
+los tokens de motion y SVG inline cubren todo lo pedido sin dependencias ni
+peso extra en un HTML que se publica tal cual.
+
+### Baseline de capturas
+
+`design-demos/ui01-baseline/` guarda las capturas de referencia
+`before-*` / `after-*` a 1366 y 1920 px de ancho para comparar regresiones
+visuales de este ticket.

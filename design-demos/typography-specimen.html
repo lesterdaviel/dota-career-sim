@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI-01 · Espécimen tipográfico — antes / después</title>
+<!-- ANTES: tal como cargaba el juego hasta UI-01 (solo para comparar). -->
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700;800;900&display=swap" rel="stylesheet">
+<style>
+/* DESPUÉS: mismas @font-face locales que el monolito (rutas relativas a design-demos/). */
+@font-face { font-family: "Source Sans 3"; font-weight: 200 900; font-display: swap;
+  src: url("../fonts/source-sans-3-latin-wght-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 600; font-display: swap;
+  src: url("../fonts/barlow-condensed-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 700; font-display: swap;
+  src: url("../fonts/barlow-condensed-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Source Sans 3 Fallback"; src: local("Arial");
+  size-adjust: 91.92%; ascent-override: 111%; descent-override: 43.5%; line-gap-override: 0%; }
+@font-face { font-family: "Barlow Condensed Fallback"; src: local("Arial Narrow"), local("Arial");
+  size-adjust: 92.37%; ascent-override: 108.3%; descent-override: 21.7%; line-gap-override: 0%; }
+
+/* Copia del bloque de tokens relevante (no enlaza al monolito). */
+:root {
+  --bg: #0c1017; --panel: #1b242f; --panel-2: #222d3a; --line: #3a4a60; --line-soft: #2c3847;
+  --text: #f0f4f9; --text-2: #bccadb; --text-3: #93a3b8;
+  --ember: #ff6b3d; --gold: #ffc85c; --teal: #2fe0bb; --red: #ff6b83; --blue: #5fa8ff;
+  --tier1: #ff6b3d; --tier2: #4d9dff; --tier3: #7f8fa4;
+  --win: var(--teal); --loss: var(--red); --prize: var(--gold); --warn: #f0a92e;
+  --radius: 2px; --radius-s: 2px;
+  --fw-regular: 400; --fw-medium: 500; --fw-semibold: 600; --fw-bold: 700;
+  --fz-hero: clamp(28px, 2.4vw + 12px, 48px); --fz-section: clamp(18px, 1vw + 12px, 24px);
+  --fz-nav: 14px; --fz-body: 16px; --fz-sm: 14px; --fz-meta: 13px; --fz-label: 12px;
+  --track-label: .08em;
+  --copper: #c9773f; --copper-2: #8f4a24; --copper-text: #f2b58a; --surface-ink: #07090d;
+  --metal-edge: linear-gradient(90deg, rgba(201,119,63,.55), rgba(255,200,92,.22) 40%, rgba(147,164,184,.12) 75%, transparent);
+  --z-overlay: 60;
+  --sans: "Source Sans 3", "Source Sans 3 Fallback", "Segoe UI", system-ui, sans-serif;
+  --bx-display: "Barlow Condensed", "Barlow Condensed Fallback", "Arial Narrow", sans-serif-condensed, sans-serif;
+  --mono: var(--sans);
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+  font: var(--fw-regular) var(--fz-body)/1.5 var(--sans); font-variant-numeric: tabular-nums; }
+h1.page { font: var(--fw-bold) var(--fz-hero)/1.1 var(--bx-display); text-transform: uppercase; margin: 0 0 4px; }
+.lede { color: var(--text-2); margin: 0 0 24px; max-width: 80ch; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+@media (max-width: 900px) { .cols { grid-template-columns: 1fr; } }
+.col { border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; background: var(--panel); position: relative; }
+.col > .tag { font: var(--fw-semibold) var(--fz-label)/1 var(--sans); letter-spacing: var(--track-label);
+  text-transform: uppercase; color: var(--copper-text); margin-bottom: 12px; }
+/* Las dos voces de cada columna. */
+.before { --d: "Saira Condensed", "Arial Narrow", sans-serif; --t: "Segoe UI", Inter, system-ui, sans-serif; --dw: 800; }
+.after  { --d: var(--bx-display); --t: var(--sans); --dw: 700; }
+.before .d, .after .d { font-family: var(--d); font-weight: var(--dw); line-height: 1.1; text-transform: uppercase; margin: 0 0 8px; }
+.before, .after { font-family: var(--t); }
+.s48 { font-size: 48px; } .s28 { font-size: 28px; } .s22 { font-size: 22px; }
+.nav14 { font-size: 14px; font-weight: 600; } .lbl12 { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+.row { margin: 0 0 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0 12px; }
+th { text-align: left; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); padding: 6px 8px; border-bottom: 1px solid var(--line); }
+td { padding: 6px 8px; border-bottom: 1px solid var(--line-soft); }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+h2.sec { font: var(--fw-bold) var(--fz-section)/1.1 var(--bx-display); text-transform: uppercase; margin: 32px 0 12px; }
+
+/* --- componentes mapeados (aspecto DESPUÉS) --- */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.card { position: relative; background: linear-gradient(180deg, var(--panel), var(--panel-2));
+  border: 1px solid rgba(255,107,61,.14); border-radius: var(--radius); }
+.card::before { content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 1px; background: var(--metal-edge); }
+.card::after { content: ""; position: absolute; top: -1px; right: -1px; width: 10px; height: 10px;
+  background: linear-gradient(225deg, var(--bg) 0 calc(50% - .5px), var(--copper-2) calc(50% - .5px) calc(50% + .5px), transparent calc(50% + .5px)); }
+.card-head { padding: 16px 16px 0; display: flex; gap: 8px; align-items: center; }
+.card-head h3 { margin: 0; font-size: var(--fz-label); font-weight: 700; letter-spacing: var(--track-label); text-transform: uppercase; color: var(--text-3); }
+.card-head .meta { margin-left: auto; font-size: var(--fz-label); color: var(--text-3); }
+.card-body { padding: 16px; }
+.kpi-k { font-size: var(--fz-label); text-transform: uppercase; letter-spacing: var(--track-label); color: var(--text-3); }
+.kpi-v { font-size: 24px; font-weight: 700; line-height: 1.1; }
+.statbar { display: flex; align-items: center; gap: 8px; font-size: var(--fz-sm); margin-top: 8px; }
+.track { flex: 1; height: 8px; border-radius: 4px; background: rgba(255,255,255,.07); overflow: hidden; }
+.track > i { display: block; height: 100%; width: 72%; background: var(--copper); }
+.badge { display: inline-flex; align-items: center; padding: 4px 8px; border-radius: var(--radius-s);
+  font-size: var(--fz-label); font-weight: 700; letter-spacing: var(--track-label); text-transform: uppercase; border: 1px solid; }
+.t1 { color: var(--tier1); border-color: currentColor; } .t2 { color: var(--tier2); border-color: currentColor; } .t3 { color: var(--tier3); border-color: currentColor; }
+.lvl { color: var(--gold); border-color: rgba(255,200,92,.4); }
+.team { display: flex; align-items: center; gap: 12px; }
+.logo { width: 48px; height: 48px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line-soft);
+  display: grid; place-items: center; font: 700 18px var(--bx-display); color: var(--copper-text); flex: none; }
+.team b { font: 700 20px/1.1 var(--bx-display); text-transform: uppercase; display: block; }
+.team small { color: var(--text-3); font-size: var(--fz-meta); }
+.hero { width: 96px; height: 54px; border-radius: 4px; flex: none;
+  background: linear-gradient(135deg, #6e2a2a, #2a1414); display: grid; place-items: center; font: 700 22px var(--bx-display); color: #f4f1ea; }
+.btn { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 16px; border-radius: var(--radius-s);
+  font: var(--fw-semibold) var(--fz-sm)/1 var(--sans); border: 1px solid var(--line); background: var(--panel-2); color: var(--text); cursor: pointer; }
+.btn.primary { background: linear-gradient(180deg, var(--copper), var(--copper-2)); border-color: var(--copper-2); }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+.tab { position: relative; padding: 8px 16px; background: none; border: 0; color: var(--text-3); cursor: pointer;
+  font: 600 var(--fz-meta) var(--sans); letter-spacing: var(--track-label); text-transform: uppercase; }
+.tab.active { color: var(--text); }
+.tab.active::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; background: var(--ember); }
+.nav button { display: block; width: 100%; text-align: left; padding: 8px 12px; border: 0; background: none; color: var(--text-2);
+  font: 600 var(--fz-nav) var(--sans); border-radius: var(--radius-s); }
+.nav button.active { background: linear-gradient(90deg, rgba(255,107,61,.18), rgba(255,107,61,.08)); color: var(--text); font-weight: 700; }
+.hud { display: flex; flex-wrap: wrap; gap: 16px; padding: 10px 16px; background: var(--surface-ink); border: 1px solid var(--line-soft);
+  border-radius: var(--radius); font-size: var(--fz-sm); }
+.hud span { color: var(--text-3); font-size: var(--fz-label); text-transform: uppercase; letter-spacing: var(--track-label); display: block; }
+.hud b { font-weight: 700; }
+.empty { margin: 0; padding: 16px; color: var(--text-3); font-size: var(--fz-sm); text-align: center;
+  background: rgba(7,9,13,.35); border: 1px dashed var(--line-soft); border-radius: var(--radius-s); }
+[data-tip] { position: relative; }
+[data-tip]::after { content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 6px); z-index: var(--z-overlay);
+  width: max-content; max-width: 32ch; padding: 4px 8px; background: var(--surface-ink); color: var(--text);
+  border: 1px solid var(--copper-2); border-radius: var(--radius-s); font: 500 13px/1.35 var(--sans); letter-spacing: 0; text-transform: none;
+  white-space: normal; pointer-events: none; opacity: 0; visibility: hidden; transform: translate(-50%, 2px);
+  transition: opacity 140ms, transform 140ms, visibility 140ms; }
+@media (hover: hover) { [data-tip]:hover::after { opacity: 1; visibility: visible; transform: translate(-50%, 0); } }
+[data-tip]:focus-visible::after { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+@media (prefers-reduced-motion: reduce) { [data-tip]::after { transition: none; } }
+:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<h1 class="page">UI-01 · Espécimen tipográfico</h1>
+<p class="lede">Izquierda: ANTES (Saira Condensed vía Google Fonts + Segoe UI). Derecha: DESPUÉS (Barlow Condensed 600/700 + Source Sans 3 variable, locales en <code>../fonts/</code>, SIL OFL 1.1). Mismos textos, mismos tamaños.</p>
+
+<div class="cols">
+<!-- columnas generadas abajo con el mismo contenido -->
+</div>
+
+<script>
+/* Solo duplica el contenido del espécimen en las dos columnas (evita copiar a mano). */
+var SAMPLE =
+  '<p class="d s48">Natus Vincere</p>' +
+  '<p class="d s28">Western Europe Division 2 2026</p>' +
+  '<p class="d s22">Astra Invicta Esports Club</p>' +
+  '<p class="row nav14">Panel · Calendario · Plantilla · Finanzas · Dashboard · Schedule · Roster</p>' +
+  '<p class="row">Ñandú Peñarol Ünïversidad ficha por dos temporadas. ¿Renovará? ¡Final del Major! — ' +
+  'Ñandú Peñarol Ünïversidad signs for two seasons. Will they renew? Major grand final!</p>' +
+  '<p class="row lbl12">MMR · KDA · Premio · Prize pool</p>' +
+  '<p class="row">MMR <b>2992</b> / <b>12.480</b> · KDA <b>12/3/9</b> y <b>8.4</b> · <b>$1.250.000</b> y <b>1.250.000 €</b></p>' +
+  '<table><thead><tr><th>Equipo / Team</th><th class="n">MMR</th><th class="n">KDA</th><th class="n">Premio</th></tr></thead><tbody>' +
+  '<tr><td>Natus Vincere</td><td class="n">12.480</td><td class="n">8.4</td><td class="n">$1.250.000</td></tr>' +
+  '<tr><td>Astra Invicta Esports Club</td><td class="n">11.111</td><td class="n">7.0</td><td class="n">$880.000</td></tr>' +
+  '<tr><td>Ñandú Peñarol Ünïversidad</td><td class="n">9.876</td><td class="n">5.5</td><td class="n">1.250.000 €</td></tr>' +
+  '<tr><td>Western Europe Div. 2</td><td class="n">4.321</td><td class="n">3.2</td><td class="n">$90.000</td></tr>' +
+  '<tr><td>Rookie Stack</td><td class="n">2992</td><td class="n">1.9</td><td class="n">$0</td></tr>' +
+  '</tbody></table>';
+var cols = document.querySelector('.cols');
+cols.innerHTML =
+  '<section class="col before"><div class="tag">Antes · Saira Condensed + Segoe UI</div>' + SAMPLE + '</section>' +
+  '<section class="col after"><div class="tag">Después · Barlow Condensed + Source Sans 3</div>' + SAMPLE + '</section>';
+</script>
+
+<h2 class="sec">Componentes mapeados (después)</h2>
+<div class="grid">
+  <article class="card"><div class="card-head"><h3>GamePanel · .card</h3><span class="meta">c.card</span></div>
+    <div class="card-body">Filete metálico/cobre superior y corte de esquina; radio 2px; sin glow.</div></article>
+
+  <article class="card"><div class="card-body">
+    <div style="font:700 var(--fz-section)/1.1 var(--bx-display);text-transform:uppercase">Temporada 2026</div>
+    <div style="color:var(--text-3);font-size:var(--fz-meta)">SectionHeader · .page-head / .card-head</div></div></article>
+
+  <article class="card"><div class="card-body">
+    <div class="kpi-k">MMR · StatIndicator</div><div class="kpi-v">12.480</div>
+    <div class="statbar"><span>Farm</span><span class="track"><i></i></span><b>72</b></div></div></article>
+
+  <article class="card"><div class="card-body" style="display:flex;gap:8px;flex-wrap:wrap">
+    <span class="badge t1">Tier 1</span><span class="badge t2">Tier 2</span><span class="badge t3">Tier 3</span>
+    <span class="badge lvl">Nivel 12</span><span style="color:var(--text-3);font-size:var(--fz-meta);width:100%">CompetitiveBadge · c.tierBadge / c.levelBadge / c.badge</span></div></article>
+
+  <article class="card"><div class="card-body team"><span class="logo">AI</span>
+    <div><b>Astra Invicta Esports Club</b><small>TeamIdentity · c.teamMark · Western Europe</small></div></div></article>
+
+  <article class="card"><div class="card-body team"><span class="hero">AM</span>
+    <div><b>Anti-Mage</b><small>HeroPortrait · DCS.engine.heroes.portraitUrl (+ portraitFallback, aquí)</small></div></div></article>
+
+  <article class="card"><div class="card-body" style="display:flex;gap:8px;flex-wrap:wrap">
+    <button class="btn primary">Avanzar semana</button><button class="btn">Advance week</button>
+    <span style="color:var(--text-3);font-size:var(--fz-meta);width:100%">GameButton · c.btn</span></div></article>
+
+  <article class="card"><div class="card-body">
+    <div class="tabs"><button class="tab active">Resumen</button><button class="tab">Calendario</button><button class="tab">Roster</button></div>
+    <nav class="nav" style="margin-top:12px"><button class="active">Panel</button><button>Finanzas</button></nav>
+    <span style="color:var(--text-3);font-size:var(--fz-meta)">NavigationTab · c.tabs / .nav</span></div></article>
+
+  <article class="card"><div class="card-body">
+    <table><thead><tr><th>Jugador</th><th class="n">K</th><th class="n">D</th><th class="n">A</th></tr></thead>
+    <tbody><tr><td>Natus</td><td class="n">12</td><td class="n">3</td><td class="n">9</td></tr>
+    <tr><td>Ñandú</td><td class="n">8</td><td class="n">10</td><td class="n">14</td></tr></tbody></table>
+    <span style="color:var(--text-3);font-size:var(--fz-meta)">DataTable · c.table</span></div></article>
+
+  <article class="card"><div class="card-body">
+    <button class="btn" data-tip="Tooltip CSS-only: hover con puntero real o foco de teclado. Máx. 32ch.">Pasa el ratón o tabula</button>
+    <p style="color:var(--text-3);font-size:var(--fz-meta);margin:8px 0 0">Tooltip · [data-tip]</p></div></article>
+
+  <article class="card" style="grid-column:1/-1"><div class="card-body">
+    <div class="hud"><div><span>Semana</span><b>14 / 52</b></div><div><span>Saldo</span><b>$1.250.000</b></div>
+      <div><span>MMR</span><b>12.480</b></div><div><span>Forma</span><b style="color:var(--win)">W W L W</b></div></div>
+    <p style="color:var(--text-3);font-size:var(--fz-meta);margin:8px 0 0">StatusBar · topbar HUD + advanceBar</p></div></article>
+
+  <article class="card"><div class="card-head"><h3>Torneos jugados</h3></div><div class="card-body">
+    <p class="empty">Todavía no has jugado ningún torneo.</p>
+    <p style="color:var(--text-3);font-size:var(--fz-meta);margin:8px 0 0">Vacío · c.empty</p></div></article>
+</div>
+</body>
+</html>
