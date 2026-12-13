@@ -5283,6 +5283,128 @@ a { color: var(--ember); }
   .tv-head .bx-tour-fact { border-right: 0; margin-right: 0; padding-right: 8px; min-width: 0; }
 }
 
+
+/* ============================================================
+   UI-03 · Dashboard cinematográfico (acotado a la vista dashboard)
+   Escenario de identidad con el club como protagonista (escudo de
+   fondo y luz del color de su tier), panel de estado integrado y
+   columna de acción fija a la derecha. Solo CSS: sin 3D ni vídeo.
+   ============================================================ */
+#root[data-view="dashboard"] .main { max-width: 1680px; }
+.cx { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); margin-bottom: var(--sp-5); }
+@media (min-width: 1100px) {
+  .cx { grid-template-columns: minmax(0, 1.75fr) minmax(320px, 1fr); grid-template-areas: "stage action" "status action"; align-items: start; }
+  .cx-stage { grid-area: stage; }
+  .cx-status { grid-area: status; }
+  .cx-action { grid-area: action; position: sticky; top: var(--sp-4); }
+}
+.cx-stage {
+  --club: var(--tier3);
+  position: relative; isolation: isolate; overflow: hidden;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-5);
+  min-height: 300px; padding: clamp(20px, 3vw, 40px);
+  border: 1px solid var(--line-soft); border-radius: var(--radius);
+  background: linear-gradient(118deg, #141d29 0%, #0e141c 58%, #0b1016 100%);
+}
+.cx-stage.is-t1 { --club: var(--tier1); }
+.cx-stage.is-t2 { --club: var(--tier2); }
+.cx-stage.is-free { --club: var(--steel); }
+/* luz ambiental del club y un barrido de luz: dos capas, sin imágenes */
+.cx-stage::before {
+  content: ""; position: absolute; z-index: -2; right: -12%; top: -40%; width: 75%; height: 180%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--club) 34%, transparent), transparent 72%);
+}
+.cx-stage::after {
+  content: ""; position: absolute; z-index: -1; inset: 0;
+  background: linear-gradient(100deg, transparent 38%, rgba(255, 255, 255, .035) 50%, transparent 62%),
+    linear-gradient(0deg, rgba(0, 0, 0, .45), transparent 45%);
+}
+.cx-crest { position: absolute; z-index: -1; right: 2%; top: 50%; transform: translateY(-50%); width: min(44%, 380px); aspect-ratio: 1;
+  display: grid; place-items: center; opacity: .14; pointer-events: none; }
+.cx-crest img { width: 100%; height: 100%; object-fit: contain; filter: grayscale(.2) drop-shadow(0 0 40px var(--club)); }
+.cx-crest-mono { font: 800 clamp(120px, 16vw, 230px)/1 var(--font-display); color: var(--club); letter-spacing: -.02em; }
+.cx-stage-in { min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; }
+.cx-kicker { font-size: var(--fz-label); letter-spacing: .16em; text-transform: uppercase; color: var(--text-3); }
+.cx-kicker b { color: var(--club); font-weight: 700; }
+.cx-name { margin: var(--sp-2) 0 var(--sp-2); font-family: var(--font-display); font-size: clamp(44px, 6.4vw, 96px); line-height: .9;
+  text-transform: uppercase; letter-spacing: .01em; overflow-wrap: anywhere; text-shadow: 0 8px 32px rgba(0, 0, 0, .55); }
+.cx-sub { margin: 0 0 var(--sp-3); color: var(--text-2); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cx-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.cx-figs { display: flex; flex-wrap: wrap; row-gap: var(--sp-3); margin: var(--sp-5) 0 0; }
+.cx-fig { padding-right: var(--sp-5); margin-right: var(--sp-5); border-right: 1px solid var(--line-soft); }
+.cx-fig:last-child { border-right: 0; margin-right: 0; padding-right: 0; }
+.cx-fig dt { font-size: var(--fz-label); letter-spacing: .12em; text-transform: uppercase; color: var(--text-3); }
+.cx-fig dd { margin: 4px 0 0; font: 700 var(--fz-3xl)/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
+.cx-fig small { display: block; margin-top: 4px; font-size: var(--fz-meta); color: var(--text-3); }
+.cx-side { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: var(--sp-4); min-width: 0; }
+.cx-club { text-align: right; }
+.cx-club .team-mark-name { font: 700 var(--fz-h2)/1.1 var(--font-display); text-transform: uppercase; }
+.cx-club-name { font: 700 var(--fz-h2)/1.1 var(--font-display); text-transform: uppercase; }
+.cx-club-meta { margin-top: 4px; font-size: var(--fz-meta); color: var(--text-3); }
+.cx-hero { display: flex; align-items: center; gap: var(--sp-3); padding: 8px 12px 8px 8px; max-width: 280px;
+  background: rgba(6, 10, 15, .55); border: 1px solid var(--line-soft); border-radius: var(--radius-s); backdrop-filter: blur(4px); }
+.cx-hero img { width: 96px; height: 54px; object-fit: cover; border-radius: 4px; flex: none; }
+.cx-hero-k { font-size: var(--fz-label); letter-spacing: .1em; text-transform: uppercase; color: var(--text-3); }
+.cx-hero-n { font-weight: 700; color: var(--text); }
+.cx-hero-d { font-size: var(--fz-meta); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.cx-h { margin: 0; font-size: var(--fz-label); letter-spacing: .16em; text-transform: uppercase; color: var(--text-3); font-weight: 700; }
+.cx-h3 { margin: 0 0 var(--sp-2); font-size: var(--fz-label); letter-spacing: .12em; text-transform: uppercase; color: var(--text-3); font-weight: 700; }
+/* estado: un solo panel con celdas separadas por filetes */
+.cx-status { border: 1px solid var(--line-soft); border-radius: var(--radius); background: linear-gradient(180deg, var(--panel), #161e28); overflow: hidden; }
+.cx-status > .cx-h { padding: var(--sp-4) var(--sp-5) var(--sp-2); }
+.cx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+.cx-cell { min-width: 0; padding: var(--sp-3) var(--sp-5) var(--sp-4); border-top: 1px solid var(--line-soft); box-shadow: inset -1px 0 0 var(--line-soft); }
+.cx-cell--wide { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(160px, auto) minmax(0, 1fr); column-gap: var(--sp-5); align-items: center; }
+.cx-cell--wide > :not(.cx-spark) { grid-column: 1; }
+.cx-cell--wide > .cx-spark { grid-column: 2; grid-row: 1 / span 3; margin-top: 0; max-width: 420px; justify-self: end; width: 100%; }
+.cx-cell-k { font-size: var(--fz-label); letter-spacing: .1em; text-transform: uppercase; color: var(--text-3); }
+.cx-cell-v { margin-top: 4px; font: 700 var(--fz-stat)/1.2 var(--mono); font-variant-numeric: tabular-nums; color: var(--text); overflow-wrap: anywhere; }
+.cx-cell-d { margin-top: 2px; font-size: var(--fz-meta); color: var(--text-2); overflow-wrap: anywhere; }
+.cx-meter { display: block; height: 3px; margin-top: var(--sp-2); background: var(--line-soft); border-radius: 2px; overflow: hidden; }
+.cx-meter i { display: block; height: 100%; background: linear-gradient(90deg, var(--ember-2), var(--ember)); }
+.cx-spark { margin-top: var(--sp-2); max-width: 320px; }
+.cx-spark svg { width: 100%; height: auto; max-height: 64px; }
+/* centro de acción */
+.cx-action { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-5); min-width: 0;
+  border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-s);
+  background: radial-gradient(120% 60% at 100% 0%, rgba(255, 107, 61, .12), transparent 60%), linear-gradient(180deg, var(--panel-2), var(--panel)); }
+.cx-next-k { font-size: var(--fz-label); letter-spacing: .12em; text-transform: uppercase; color: var(--text-3); }
+.cx-next-name { margin-top: 4px; font: 700 var(--fz-h2)/1.15 var(--font-display); text-transform: uppercase; color: var(--text); overflow-wrap: anywhere; }
+.cx-next-meta { margin-top: 4px; font-size: var(--fz-meta); color: var(--text-2); }
+.cx-live { display: inline-flex; align-items: center; gap: 6px; color: var(--red); font-weight: 700; }
+.cx-live i { width: 8px; height: 8px; border-radius: 50%; background: var(--red); box-shadow: 0 0 10px var(--red); }
+.cx-step { display: flex; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-2) 0; border-top: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); font-size: var(--fz-sm); }
+.cx-step span { color: var(--text-3); }
+.cx-step b { text-align: right; }
+.cx-cta .btn { width: 100%; min-height: 48px; justify-content: center; }
+.cx-pend { display: flex; flex-direction: column; gap: var(--sp-2); }
+.cx-pend-row { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 44px; padding: 0 var(--sp-3); text-align: left;
+  color: var(--text); background: rgba(255, 255, 255, .03); border: 1px solid var(--line-soft); border-radius: var(--radius-s); cursor: pointer; font: inherit; }
+.cx-pend-row b { font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--ember); }
+.cx-pend-row.is-gold b { color: var(--gold); }
+.cx-pend-row:hover, .cx-pend-row:focus-visible { border-color: var(--line); background: rgba(255, 255, 255, .06); }
+.cx-results { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.cx-results li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--sp-3); align-items: baseline; padding: var(--sp-2) 0 var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--line-soft); box-shadow: inset 3px 0 0 var(--steel); font-size: var(--fz-sm); }
+.cx-results li.is-win { box-shadow: inset 3px 0 0 var(--teal); }
+.cx-results li.is-loss { box-shadow: inset 3px 0 0 var(--red); }
+.cx-results li.is-champ { box-shadow: inset 3px 0 0 var(--gold); }
+.cx-res-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cx-res-r { color: var(--text-2); font-size: var(--fz-meta); }
+.cx-res-s { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.cx-empty { margin: 0; color: var(--text-3); font-size: var(--fz-sm); }
+@media (max-width: 760px) {
+  .cx-stage { grid-template-columns: minmax(0, 1fr); min-height: 0; padding: var(--sp-5) var(--sp-4); }
+  .cx-side { align-items: flex-start; }
+  .cx-club { text-align: left; }
+  .cx-crest { width: 70%; right: -12%; top: 22%; }
+  .cx-fig { padding-right: var(--sp-4); margin-right: var(--sp-4); }
+  .cx-fig dd { font-size: 24px; }
+  .cx-cell { padding: var(--sp-3) var(--sp-4); }
+  .cx-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cx-action { padding: var(--sp-4); }
+}
+@media (prefers-reduced-motion: reduce) { .cx-hero { backdrop-filter: none; } }
 </style>
 </head>
 <body>
@@ -21782,30 +21904,258 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       '</section>';
   };
 
+  /* UI-03 · Centro de carrera en tres niveles: identidad profesional
+     (escenario con el club como protagonista), estado competitivo (un
+     panel integrado, no tarjetas sueltas) y centro de acción (columna
+     derecha: próximo evento real, fase, botón contextual, pendientes y
+     resultados recientes). Solo lectura: no toca simulación ni guardado.
+     Todos los datos salen del estado; si falta uno se muestra «—». */
+  var CX_I18N = {
+    es: {
+      center: 'Centro de acción', next: 'Próximo evento', nextStep: 'Siguiente paso', live: 'En juego',
+      vs: 'contra {{team}}', noEvent: 'Sin evento pendiente en el calendario.', faNext: 'Mercado de agentes libres',
+      pending: 'Pendientes', offers: 'ofertas por responder', offer1: 'oferta por responder',
+      inbox: 'mensajes sin leer', inbox1: 'mensaje sin leer', nothing: 'Nada pendiente.',
+      results: 'Resultados recientes', noResults: 'Todavía no hay resultados esta temporada.',
+      seriesWL: '{{w}}–{{l}} en series', status: 'Estado competitivo',
+      mmr: 'MMR', overall: 'Valoración', rank: 'Ranking', rankSub: 'del club en el circuito', rankNone: 'sin club',
+      fav: 'Héroe más jugado', favPref: 'Héroe preferido', favMaps: '{{maps}} mapas · {{wr}}% victorias',
+      reputation: 'Reputación', repPeak: 'máximo {{v}}', perf: 'Rendimiento', perfSub: 'rating de la última temporada',
+      perfBest: 'mejor {{v}}', perfNone: 'sin temporada completa', evolution: 'Evolución', evoDelta: '{{d}} respecto a la temporada anterior',
+      evoNone: 'primera temporada', contract: 'Contrato', contractD: '{{years}} · {{goal}}',
+      free: 'Agente libre', freeD: '{{n}} temporadas sin equipo', season: 'Temporada', seasonD: '{{n}} torneos · {{wl}}',
+      captain: 'Capitán', resolve: 'Resolver decisión', toTournament: 'Ir al torneo', viewOffers: 'Ver ofertas', legacy: 'Ver legado'
+    },
+    en: {
+      center: 'Action center', next: 'Next event', nextStep: 'Next step', live: 'Live',
+      vs: 'vs {{team}}', noEvent: 'No pending event in the calendar.', faNext: 'Free agent market',
+      pending: 'Pending', offers: 'offers to answer', offer1: 'offer to answer',
+      inbox: 'unread messages', inbox1: 'unread message', nothing: 'Nothing pending.',
+      results: 'Recent results', noResults: 'No results this season yet.',
+      seriesWL: '{{w}}–{{l}} in series', status: 'Competitive status',
+      mmr: 'MMR', overall: 'Rating', rank: 'Ranking', rankSub: 'club in the circuit', rankNone: 'no club',
+      fav: 'Most played hero', favPref: 'Preferred hero', favMaps: '{{maps}} maps · {{wr}}% wins',
+      reputation: 'Reputation', repPeak: 'peak {{v}}', perf: 'Performance', perfSub: 'last season rating',
+      perfBest: 'best {{v}}', perfNone: 'no full season yet', evolution: 'Progress', evoDelta: '{{d}} vs last season',
+      evoNone: 'first season', contract: 'Contract', contractD: '{{years}} · {{goal}}',
+      free: 'Free agent', freeD: '{{n}} seasons without a team', season: 'Season', seasonD: '{{n}} tournaments · {{wl}}',
+      captain: 'Captain', resolve: 'Resolve decision', toTournament: 'Go to tournament', viewOffers: 'View offers', legacy: 'View legacy'
+    }
+  };
+  if (DCS.i18n && DCS.i18n.catalogs) {
+    ['es', 'en'].forEach(function (code) { if (DCS.i18n.catalogs[code]) DCS.i18n.catalogs[code].cx = CX_I18N[code]; });
+  }
+
+  /* próximo evento real: torneo en juego o primera etapa pendiente del calendario */
+  function cxNextEvent(state) {
+    var season = state.season || {};
+    var live = season.liveTour;
+    if (live && !live.done) return { live: true, name: live.name, region: live.region };
+    var comp = season.comp;
+    var raw = (comp && comp.plan) || season.plan || [];
+    var done = season.tournaments || [];
+    for (var i = 0; i < raw.length; i++) {
+      var e = typeof raw[i] === 'string' ? { tpl: raw[i], gid: raw[i], role: 'main' } : raw[i];
+      var tpl = e && D.TOURNAMENT_TEMPLATES[e.tpl];
+      if (!tpl) continue;
+      if (comp && comp.blocked && comp.blocked[e.gid]) continue;
+      if (comp && typeof comp.i === 'number' && i < comp.i) continue;
+      var name = e.name || DCS.engine.tournaments.calendarLabel(tpl, state.year, e.region);
+      var played = done.some(function (d) { return d.name === name || (!e.name && d.key === e.tpl); });
+      if (played) continue;
+      var lv = D.levelOf ? D.levelOf(tpl) : null;
+      return { name: name, level: lv && lv.name, week: e.week, region: e.region };
+    }
+    return null;
+  }
+
+  /* botón contextual: la misma decisión que la barra inferior */
+  function cxCta(state) {
+    if (state.finished) return c.btn(t('cx.legacy'), 'nav', { value: 'legacy', variant: 'primary', size: 'lg' });
+    if (state.pending && state.pending.type === 'tournament') return c.btn(t('cx.toTournament'), 'nav', { value: 'tournaments', variant: 'primary', size: 'lg' });
+    if (state.pending) return c.btn(t('cx.resolve'), 'show-pending', { variant: 'primary', size: 'lg' });
+    if (state.offers && state.offers.length) return c.btn(t('cx.viewOffers'), 'nav', { value: 'offers', variant: 'gold', size: 'lg' });
+    return c.btn(c.esc(DCS.game.nextLabel()), 'advance', { variant: 'primary', size: 'lg' });
+  }
+
+  /* héroe más jugado en su posición; si aún no hay mapas, su preferido */
+  function cxFavHero(state) {
+    var H = DCS.engine.heroes;
+    if (!H) return null;
+    var top = H.topThree ? H.topThree(state) : [];
+    if (top.length) {
+      var hero = H.get(top[0].id);
+      var wr = top[0].winrate || 0;
+      if (hero) return { hero: hero, label: t('cx.fav'), detail: t('cx.favMaps', { maps: top[0].maps, wr: Math.round(wr <= 1 ? wr * 100 : wr) }) };
+    }
+    var pref = H.preferredHeroes ? H.preferredHeroes(state) : [];
+    return pref.length ? { hero: pref[0], label: t('cx.favPref'), detail: '' } : null;
+  }
+
+  function cxFig(k, v, sub) {
+    return '<div class="cx-fig"><dt>' + c.esc(k) + '</dt><dd>' + v + '</dd>' + (sub ? '<small>' + c.esc(sub) + '</small>' : '') + '</div>';
+  }
+  function cxCell(k, v, d, extra, cls) {
+    return '<div class="cx-cell' + (cls ? ' ' + cls : '') + '"><div class="cx-cell-k">' + c.esc(k) + '</div>' +
+      '<div class="cx-cell-v">' + v + '</div>' + (d ? '<div class="cx-cell-d">' + d + '</div>' : '') + (extra || '') + '</div>';
+  }
+  function cxMeter(v) {
+    var p = Math.max(0, Math.min(100, Number(v) || 0));
+    return '<span class="cx-meter" aria-hidden="true"><i style="width:' + p.toFixed(0) + '%"></i></span>';
+  }
+  function cxSigned(d) { return (d > 0 ? '+' : (d < 0 ? '−' : '')) + Math.abs(d); }
+
   S.dashboard = function (state) {
     var p = state.player;
     var team = DCS.game.team();
-    var role = D.ROLES[p.role];
     var career = state.career;
-    var totalEarn = career.earnings.salary + career.earnings.prize + career.earnings.other;
-    var last = career.lastRating;
-    var wealth = DCS.engine.finance.snapshot(state);
+    var season = state.season || {};
+    var hist = state.history || [];
+    var natCode = D.codeFromNationality && D.codeFromNationality(p.nationality);
+    var nat = (D.countryLabel && D.countryLabel(natCode)) || p.nationality;
 
-    /* Progresión de carrera: el mismo dato que Perfil › Evolución, en
-       miniatura, para no tener que salir del dashboard a consultarlo. */
-    var evo = (state.history || []).map(function (h) { return { label: h.year, value: h.overallEnd }; });
-    var progressCard = c.card({
-      className: 'dash-progress',
-      title: t('dash.progression', null, 'Progresión'),
-      subtitle: t('dash.progressionSub', null, 'Valoración general por temporada.'),
-      body: DCS.ui.charts.sparkline(evo, { color: '#ff6b3d' })
-    });
+    /* --- nivel 1 · identidad profesional ----------------------------- */
+    var rank = team && DCS.engine.world.rankOf ? DCS.engine.world.rankOf(state, team.id) : null;
+    var fav = cxFavHero(state);
+    var logo = team && DCS.data.teamLogo ? DCS.data.teamLogo(team) : null;
+    if (logo && String(logo).indexOf('data:') !== 0 && String(logo).indexOf('logos/DLTV_Top35_2026-11-23/logos/') !== 0) logo = null;
+    /* escudo del club de fondo; si el logo no carga, sus iniciales (como teamMark) */
+    var mono = team ? String(team.name).split(/[^A-Za-z0-9]+/).filter(Boolean).map(function (w) { return w[0]; }).join('').slice(0, 2).toUpperCase() : '';
+    var crest = team
+      ? '<div class="cx-crest" aria-hidden="true">' + (logo
+          ? '<img src="' + c.esc(logo) + '" alt="" loading="lazy" decoding="async" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'block\'">' +
+            '<span class="cx-crest-mono" style="display:none">' + c.esc(mono) + '</span>'
+          : '<span class="cx-crest-mono">' + c.esc(mono) + '</span>') + '</div>'
+      : '';
+    var heroPlate = '';
+    if (fav) {
+      var hname = fav.hero.localized_name || fav.hero.name;
+      heroPlate = '<div class="cx-hero">' +
+        '<img src="' + c.esc(DCS.engine.heroes.portraitUrl(fav.hero)) + '" alt="" width="96" height="54" loading="lazy" decoding="async" ' +
+        'data-fallback="' + c.esc(DCS.engine.heroes.portraitFallback(fav.hero)) + '" onerror="this.onerror=null;this.src=this.dataset.fallback">' +
+        '<div><div class="cx-hero-k">' + c.esc(fav.label) + '</div><div class="cx-hero-n">' + c.esc(hname) + '</div>' +
+        (fav.detail ? '<div class="cx-hero-d">' + c.esc(fav.detail) + '</div>' : '') + '</div></div>';
+    }
+    var stage = '<section class="cx-stage ' + (team ? 'is-t' + team.tier : 'is-free') + '" aria-labelledby="cx-name">' + crest +
+      '<div class="cx-stage-in">' +
+        '<div class="cx-kicker">' + t('v2.dash.season') + ' ' + state.year + ' · <b>' + c.esc(DCS.game.phaseLabel()) + '</b></div>' +
+        '<h1 class="cx-name" id="cx-name">' + c.esc(p.nick) + '</h1>' +
+        '<p class="cx-sub">' + c.esc(p.name) + ' · ' + t('common.years', { count: p.age }) + ' · ' +
+          (D.flagMark ? D.flagMark(p.nationality) + ' ' : '') + c.esc(nat) + '</p>' +
+        '<div class="cx-chips">' + c.posChipFull(p.role) + c.badge(D.REGIONS[p.region] ? D.REGIONS[p.region].name : p.region) +
+          (p.isCaptain ? c.badge(t('cx.captain'), 'gold') : '') + '</div>' +
+        '<dl class="cx-figs">' +
+          cxFig(t('cx.mmr'), fmt.mmr(p.mmr)) +
+          cxFig(t('cx.overall'), p.overall) +
+          cxFig(t('cx.rank'), rank ? '#' + rank : '—', rank ? t('cx.rankSub') : t('cx.rankNone')) +
+        '</dl>' +
+      '</div>' +
+      '<div class="cx-side">' +
+        '<div class="cx-club">' + (team
+          ? c.teamMark(team, 'md') + '<div class="cx-club-meta">Tier ' + team.tier + ' · ' + c.esc(D.regionName(team.region) || '') + '</div>'
+          : '<div class="cx-club-name">' + t('cx.free') + '</div><div class="cx-club-meta">' + c.esc(t('cx.freeD', { n: p.seasonsWithoutTeam || 0 })) + '</div>') +
+        '</div>' + heroPlate +
+      '</div>' +
+      '</section>';
+
+    /* --- nivel 2 · estado competitivo ------------------------------- */
+    var lastH = hist.length ? hist[hist.length - 1] : null;
+    var delta = lastH && typeof lastH.overallEnd === 'number' ? p.overall - lastH.overallEnd : null;
+    var evo = hist.map(function (h) { return { label: h.year, value: h.overallEnd }; });
+    var tours = season.tournaments || [];
+    var sw = 0, sl = 0;
+    tours.forEach(function (x) { sw += x.seriesWon || 0; sl += x.seriesLost || 0; });
+    var contractCell = team && p.contract
+      ? cxCell(t('cx.contract'), fmt.money(p.contract.salary), c.esc(t('cx.contractD', {
+          years: t('common.years', { count: p.contract.years }), goal: tPhrase(p.contract.expectation) })))
+      : cxCell(t('cx.contract'), t('cx.free'), c.esc(t('cx.freeD', { n: p.seasonsWithoutTeam || 0 })));
+    var status = '<section class="cx-status" aria-labelledby="cx-status-h">' +
+      '<h2 class="cx-h" id="cx-status-h">' + t('cx.status') + '</h2>' +
+      '<div class="cx-grid">' +
+        cxCell(t('ui.form', null, 'Forma'), Math.round(p.form), c.esc(estado(p.form)), cxMeter(p.form)) +
+        cxCell(t('ui.morale', null, 'Moral'), Math.round(p.morale), c.esc(estado(p.morale)), cxMeter(p.morale)) +
+        cxCell(t('cx.reputation'), Math.round(p.reputation), c.esc(t('cx.repPeak', { v: Math.round(career.peakReputation || p.reputation) })), cxMeter(p.reputation)) +
+        cxCell(t('cx.perf'), career.lastRating == null ? '—' : career.lastRating,
+          c.esc(career.lastRating == null ? t('cx.perfNone') : t('cx.perfSub') + (career.bestRating != null ? ' · ' + t('cx.perfBest', { v: career.bestRating }) : ''))) +
+        contractCell +
+        cxCell(t('cx.season'), state.year, c.esc(t('cx.seasonD', { n: tours.length, wl: t('cx.seriesWL', { w: sw, l: sl }) }))) +
+        cxCell(t('cx.evolution'), delta == null ? '—' : cxSigned(delta),
+          c.esc(delta == null ? t('cx.evoNone') : t('cx.evoDelta', { d: cxSigned(delta) })),
+          evo.length > 1 ? '<div class="cx-spark">' + DCS.ui.charts.sparkline(evo, { color: '#ff6b3d' }) + '</div>' : '', 'cx-cell--wide') +
+      '</div></section>';
+
+    /* --- nivel 3 · centro de acción --------------------------------- */
+    var ev = cxNextEvent(state);
+    var live = season.liveTour;
+    var nextHtml;
+    if (ev && ev.live) {
+      var opp = live.last && live.last.opp;
+      nextHtml = '<div class="cx-next-k"><span class="cx-live"><i></i>' + t('cx.live') + '</span></div>' +
+        '<div class="cx-next-name">' + c.esc(ev.name) + '</div>' +
+        '<div class="cx-next-meta">' + c.esc(ev.region ? D.regionName(ev.region) : t('ui.international', null, 'Internacional')) +
+          (opp && opp.name ? ' · ' + c.esc(t('cx.vs', { team: opp.name })) : '') + '</div>';
+    } else if (ev) {
+      nextHtml = '<div class="cx-next-k">' + t('cx.next') + '</div>' +
+        '<div class="cx-next-name">' + c.esc(ev.name) + '</div>' +
+        '<div class="cx-next-meta">' + [ev.week != null ? t('calendar.week', { a: ev.week }) : '', ev.level || '',
+          ev.region ? D.regionName(ev.region) : ''].filter(Boolean).map(function (x) { return c.esc(x); }).join(' · ') + '</div>';
+    } else {
+      nextHtml = '<div class="cx-next-k">' + t('cx.next') + '</div>' +
+        '<div class="cx-next-name">' + (team ? c.esc(DCS.game.phaseLabel()) : t('cx.faNext')) + '</div>' +
+        '<div class="cx-next-meta">' + t('cx.noEvent') + '</div>';
+    }
+    var nOff = (state.offers || []).length;
+    var nIn = DCS.engine.inbox ? DCS.engine.inbox.unreadCount(state) : 0;
+    var pend = (nOff ? '<button type="button" class="cx-pend-row is-gold" data-action="nav" data-value="offers"><b>' + nOff + '</b> ' +
+        c.esc(nOff === 1 ? t('cx.offer1') : t('cx.offers', { n: nOff })) + '</button>' : '') +
+      (nIn ? '<button type="button" class="cx-pend-row" data-action="nav" data-value="inbox"><b>' + nIn + '</b> ' +
+        c.esc(nIn === 1 ? t('cx.inbox1') : t('cx.inbox', { n: nIn })) + '</button>' : '');
+    var recent = tours.slice(-3).reverse().map(function (x) {
+      var cls = x.placement === 1 && x.kind !== 'qualifier' ? 'is-champ' : (x.wins > x.losses ? 'is-win' : 'is-loss');
+      return '<li class="' + cls + '"><span class="cx-res-n">' + c.esc(x.name) + '</span>' +
+        '<span class="cx-res-r">' + c.esc(tResult(x.result)) + '</span>' +
+        '<span class="cx-res-s">' + (x.seriesWon || 0) + '–' + (x.seriesLost || 0) + '</span></li>';
+    }).join('');
+    var action = '<aside class="cx-action" aria-labelledby="cx-action-h">' +
+      '<h2 class="cx-h" id="cx-action-h">' + t('cx.center') + '</h2>' +
+      '<div class="cx-next">' + nextHtml + '</div>' +
+      '<div class="cx-step"><span>' + t('cx.nextStep') + '</span><b>' + c.esc(DCS.game.nextLabel()) + '</b></div>' +
+      '<div class="cx-cta">' + cxCta(state) + '</div>' +
+      '<div class="cx-block"><h3 class="cx-h3">' + t('cx.pending') + '</h3>' +
+        (pend ? '<div class="cx-pend">' + pend + '</div>' : '<p class="cx-empty">' + t('cx.nothing') + '</p>') + '</div>' +
+      '<div class="cx-block"><h3 class="cx-h3">' + t('cx.results') + '</h3>' +
+        (recent ? '<ol class="cx-results">' + recent + '</ol>' : '<p class="cx-empty">' + t('cx.noResults') + '</p>') + '</div>' +
+      '</aside>';
+
+    /* --- detalle debajo: partido en juego, libro de rendimiento y consulta --- */
+    var totalEarn = career.earnings.salary + career.earnings.prize + career.earnings.other;
+    var wealth = DCS.engine.finance.snapshot(state);
+    var ledger = '<section class="bx-band bx-ledger">' +
+      '<div class="bx-ledger-head">' +
+        '<span class="bx-ledger-title">' + t('v2.dash.ledger') + '</span>' +
+        '<span class="bx-fx-tour-meta">' + t('v2.dash.ledgerSub') + '</span>' +
+      '</div>' +
+      '<table class="bx-tbl"><thead><tr>' +
+        '<th>' + t('v2.dash.metric') + '</th><th>' + t('v2.dash.now') + '</th>' +
+        '<th>' + t('v2.ceil.cap') + '</th><th>' + t('v2.ceil.gap') + '</th><th class="bx-meter"></th>' +
+      '</tr></thead><tbody>' +
+        bxRow({ label: t('v2.dash.overall'), value: p.overall, cap: p.peakOverall, max: 100 }) +
+        bxRow({ label: t('hud.mmr', null, 'MMR'), value: p.mmr, cap: p.peakMmr, max: 16000,
+          display: fmt.mmr(p.mmr), capDisplay: fmt.mmr(p.peakMmr), gapDisplay: fmt.mmr(Math.max(0, p.peakMmr - p.mmr)) }) +
+        bxRow({ label: t('v2.dash.seasonRating'), value: career.lastRating, cap: career.bestRating, max: 100 }) +
+        bxRow({ label: t('dash.reputation', null, 'Reputación'), value: Math.round(p.reputation), cap: Math.round(career.peakReputation || 0), max: 100 }) +
+      '</tbody></table>' +
+      '<div class="bx-totals">' +
+        bxTotal(t('ui.proYears', null, 'Años pro'), p.proYears) +
+        bxTotal(t('ui.titles', null, 'Títulos'), career.titles, !!career.titles) +
+        bxTotal('The International', career.tiWon + '/' + career.tiPlayed, !!career.tiWon) +
+        bxTotal('Earnings', fmt.money(totalEarn)) +
+        bxTotal('Cash', fmt.money(wealth.cash)) +
+      '</div>' +
+      '</section>';
 
     var contract = '';
     if (team && p.contract) {
-      /* El detalle del contrato es de consulta ocasional: se pliega en
-         móvil. Sin equipo, la tarjeta lleva una llamada a la acción y se
-         queda desplegada. */
       contract = c.card({
         collapsible: 'contrato',
         title: t('ui.contract', null, 'Contrato'), meta: c.badge(p.contract.years + ' ' + (p.contract.years === 1 ? t('ui.yearOne', null, 'año') : t('ui.yearMany', null, 'años')), 'info'),
@@ -21836,74 +22186,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       });
     }
 
-    var tierCls = team ? ' is-t' + team.tier : '';
-
-    /* --- banda 1 · identidad ------------------------------- */
-    var identity = '<section class="bx-band bx-identity">' +
-      '<div class="bx-identity-in">' +
-        '<div class="bx-id-main">' +
-          '<div class="bx-eyebrow">' + t('v2.dash.season') + ' ' + state.year +
-            ' · <b>' + c.esc(DCS.game.phaseLabel()) + '</b></div>' +
-          '<h1 class="bx-name">' + c.esc(p.nick) + '</h1>' +
-          '<div class="bx-id-sub">' + c.esc(p.name) + ' · ' +
-            c.esc((D.countryLabel && D.countryLabel(D.codeFromNationality && D.codeFromNationality(p.nationality))) || p.nationality) +
-            ' · ' + c.esc(D.ARCHETYPES[p.archetype].name) + ' · ' + t('common.years', { count: p.age }) + '</div>' +
-          '<div class="bx-id-chips">' + c.posChipFull(p.role) + c.badge(D.REGIONS[p.region].name) + '</div>' +
-        '</div>' +
-        '<div class="bx-id-club' + tierCls + '">' +
-          (team
-            ? c.teamMark(team, 'md') +
-              '<div><div class="bx-club-name">' + c.esc(team.name) + '</div>' +
-              '<div class="bx-club-meta">' + c.esc(D.regionName(team.region) || '') +
-                ' · Tier ' + team.tier +
-                (p.contract ? ' · ' + fmt.money(p.contract.salary) + ' · ' +
-                  t('common.years', { count: p.contract.years }) : '') + '</div></div>'
-            : '<div><div class="bx-club-name">' + t('ui.free', null, 'Libre') + '</div>' +
-              '<div class="bx-club-free">' + t('common.freeAgent') + '</div></div>') +
-        '</div>' +
-      '</div>' +
-      /* Valoración, MMR y rating ya viven enteros en el libro de
-         rendimiento, con techo y margen. Repetirlos aquí gastaba el
-         sitio más visible de la pantalla en tres cifras que el jugador
-         no puede mover hoy. Arriba van las dos que sí puede. */
-      '<div class="bx-ceiling">' +
-        bxCeiling({ label: t('ui.form', null, 'Forma'), value: Math.round(p.form), max: 100,
-          detail: c.esc(estado(p.form)) }) +
-        bxCeiling({ label: t('ui.morale', null, 'Moral'), value: Math.round(p.morale), max: 100,
-          detail: c.esc(estado(p.morale)) }) +
-      '</div>' +
-      '</section>';
-
-    /* --- banda 3 · libro de rendimiento --------------------- */
-    var ledger = '<section class="bx-band bx-ledger">' +
-      '<div class="bx-ledger-head">' +
-        '<span class="bx-ledger-title">' + t('v2.dash.ledger') + '</span>' +
-        '<span class="bx-fx-tour-meta">' + t('v2.dash.ledgerSub') + '</span>' +
-      '</div>' +
-      '<table class="bx-tbl"><thead><tr>' +
-        '<th>' + t('v2.dash.metric') + '</th><th>' + t('v2.dash.now') + '</th>' +
-        '<th>' + t('v2.ceil.cap') + '</th><th>' + t('v2.ceil.gap') + '</th><th class="bx-meter"></th>' +
-      '</tr></thead><tbody>' +
-        bxRow({ label: t('v2.dash.overall'), value: p.overall, cap: p.peakOverall, max: 100 }) +
-        bxRow({ label: t('hud.mmr', null, 'MMR'), value: p.mmr, cap: p.peakMmr, max: 16000,
-          display: fmt.mmr(p.mmr), capDisplay: fmt.mmr(p.peakMmr), gapDisplay: fmt.mmr(Math.max(0, p.peakMmr - p.mmr)) }) +
-        bxRow({ label: t('v2.dash.seasonRating'), value: last, cap: career.bestRating, max: 100 }) +
-        bxRow({ label: t('dash.reputation', null, 'Reputación'), value: Math.round(p.reputation), cap: Math.round(career.peakReputation || 0), max: 100 }) +
-      '</tbody></table>' +
-      '<div class="bx-totals">' +
-        bxTotal(t('ui.proYears', null, 'Años pro'), p.proYears) +
-        bxTotal(t('ui.titles', null, 'Títulos'), career.titles, !!career.titles) +
-        bxTotal('The International', career.tiWon + '/' + career.tiPlayed, !!career.tiWon) +
-        bxTotal('Earnings', fmt.money(totalEarn)) +
-        bxTotal('Cash', fmt.money(wealth.cash)) +
-      '</div>' +
-      '</section>';
-
-    return identity + S.bxFixture(state) + ledger +
-      /* UX-02: columnas equilibradas. Antes la izquierda apilaba cinco
-         tarjetas (~2.100 px) y la derecha solo Progresión (~220 px). La
-         ancha queda para la decisión (plan de entrenamiento); la estrecha,
-         para la consulta. En una columna (móvil) el orden no cambia. */
+    return '<div class="cx">' + stage + action + status + '</div>' +
+      (live && !live.done ? S.bxFixture(state) : '') + ledger +
       '<div class="bx-secondary">' +
         '<div>' + S.trainingCard(state) + '</div>' +
         '<div>' + S.reportCard(state, { collapsible: true }) + contract +
@@ -21918,7 +22202,6 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
                 delay: 40
               })
             : '') +
-          progressCard +
         '</div>' +
       '</div>';
   };
