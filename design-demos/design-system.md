@@ -615,3 +615,28 @@ carrera, vitrina/récords (`legacyAchievementsSection`) y enlaces a Trayectoria 
 final conserva su estructura con todos los textos traducidos.
 
 Prueba: `node tools/competition-test.js`. Capturas: `design-demos/ui07-baseline/`.
+
+## UI-08 · Game feel, audio y QA visual
+
+**Audio** (`DCS.ui.sfx`): tonos sintetizados con Web Audio (oscilador + envolvente < 250 ms), sin archivos
+ni sonidos de Valve. Apagado por defecto; botón de icono en la topbar (`data-action="sfx-cycle"`) que
+recorre apagado → bajo → alto, con `aria-label`/`aria-pressed` ES/EN. Preferencia de UI en
+localStorage `dcs.sfx` (no es el guardado). El AudioContext nace dentro de una acción del usuario.
+Ganchos solo en manejadores: toque en botones, ok/err en avisos con tono, ok al firmar contrato,
+victoria/derrota al cerrar una serie y trofeo en la capa de campeón; sin doble sonido.
+
+**Correcciones de regresiones del rediseño**
+- Barra de avance en móvil: los botones se reparten según su contenido en una sola fila
+  (`flex: 1 1 auto`, `nowrap`; guion solo como red de seguridad). A 360 px «Iniciar pretemporada» se salía.
+- Atajo del botón de avance traducido (EN «space»).
+- Topbar con nicks largos: la derecha ya no se parte en dos líneas (el HUD quedaba fuera de la fila a
+  1366 px); encoge la identidad, que tiene elipsis. A ≤480 px se oculta el año y a ≤360 px el texto ES/EN
+  (las banderas conservan su `aria-label`).
+
+**Auditoría (sin cambios necesarios)**: barrido automático de todas las vistas y pestañas a 390, 768, 1366,
+1920 y 2560 px en ES/EN con nick y club largos (sin scroll horizontal, elementos fuera de pantalla, texto
+recortado ni topbar fuera de fila). `prefers-reduced-motion` ya lo cubre una regla global. CLS 0, primer
+pintado ≈184 ms, pintado por vista ≤14 ms, heap ≈6 MB. El HTML pesa 1,55 MB (imágenes inline: 86 KB);
+partirlo cambiaría la arquitectura de archivo único. Los 404 de logos solo ocurren sirviendo `dist/`.
+
+Prueba: `node tools/sfx-test.js`. Capturas: `design-demos/ui08-baseline/`.

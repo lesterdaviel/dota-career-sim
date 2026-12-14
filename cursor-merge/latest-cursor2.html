@@ -1612,6 +1612,17 @@ a { color: var(--ember); }
 .adv-keys { flex: none; color: var(--text-3); font-size: var(--fz-label); white-space: nowrap; }
 .adv-keys kbd { font-family: var(--mono); font-size: var(--fz-label); border: 1px solid var(--line); border-radius: 2px; padding: 0 4px; }
 @media (max-width: 1024px) { .adv-keys { display: none; } }
+/* UI-08: botón de sonido de la topbar, solo icono a cualquier ancho (con texto
+   desbordaba la topbar a 1366 px); el estado va en aria-label/title */
+.sfx-toggle { flex: none; white-space: nowrap; }
+.sfx-toggle[aria-pressed="false"] { opacity: .65; }
+.sfx-toggle .ico { width: 16px; height: 16px; flex: none; }
+.sfx-toggle .sfx-txt { display: none; }
+.topbar .sfx-toggle { width: 36px; min-width: 36px; height: 36px; padding: 0; display: inline-flex; justify-content: center; align-items: center; }
+/* el año ya sale en el dashboard y en los botones: fuera de la topbar en móvil */
+@media (max-width: 480px) { .topbar .topbar-right > .badge { display: none; } }
+/* UI-08: a 320 px el botón de sonido tapaba el chip de posición; las banderas conservan su aria-label */
+@media (max-width: 360px) { .topbar .lang-code { display: none; } }
 
 .phase-track { display: flex; align-items: center; gap: 0; }
 .phase-step { display: flex; align-items: center; gap: 0; }
@@ -3487,7 +3498,7 @@ a { color: var(--ember); }
   .advance {
     position: static;
     flex: none;
-    flex-wrap: wrap;
+    flex-wrap: nowrap; /* UI-08: los dos botones en la misma fila */
     padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
     gap: 8px;
   }
@@ -3497,7 +3508,7 @@ a { color: var(--ember); }
   .phase-track { margin-right: auto; }
   .phase-line { width: 10px; }
   .advance .btn {
-    flex: 1 1 0;
+    flex: 1 1 auto;
     min-width: 0;
     min-height: 48px;
     padding: 12px 16px;
@@ -3506,6 +3517,9 @@ a { color: var(--ember); }
   }
   .advance .btn-ghost { display: flex; align-items: center; justify-content: center; }
   .advance .btn kbd { display: none; }
+  /* los botones se reparten según su contenido (flex auto); guion y
+     corte de palabra solo como red de seguridad a ≤360 px. */
+  .advance .btn { hyphens: auto; overflow-wrap: break-word; }
 
   .page-head {
     flex-direction: column;
@@ -3937,7 +3951,7 @@ a { color: var(--ember); }
     gap: var(--sp-2);
   }
   #root[data-view="dashboard"] .advance .btn {
-    flex: 1 1 0;
+    flex: 1 1 auto;
     min-height: var(--h-row);
     min-width: 0;
     padding: var(--sp-2) var(--sp-3);
@@ -4299,6 +4313,11 @@ a { color: var(--ember); }
 .hero-foot .lang-switch { margin-left: auto; }
 .topbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .topbar .lang-switch { flex-shrink: 0; }
+/* UI-08: con nicks largos la derecha se partía en dos líneas y el HUD quedaba
+   fuera de la fila (1366 px). Encoge la identidad (ya tiene elipsis), no la derecha. */
+.topbar .topbar-right { flex: none; flex-wrap: nowrap; }
+.topbar .identity { flex: 1 1 0; min-width: 0; }
+.topbar .brand { flex: none; white-space: nowrap; }
 @media (max-width: 768px) {
   .topbar .topbar-right { flex: none; flex-wrap: nowrap; gap: var(--sp-2); }
 }
@@ -20545,7 +20564,11 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     gamepad: '<path d="M7 8h10a4 4 0 0 1 4 4.5l-.6 4A2.5 2.5 0 0 1 16 18l-2-2h-4l-2 2a2.5 2.5 0 0 1-4.4-1.5l-.6-4A4 4 0 0 1 7 8z"/><path d="M8 11v3M6.5 12.5h3M15.5 11.5h.01M17.5 13.5h.01"/>',
     chip: '<rect x="6" y="6" width="12" height="12" rx="1.5"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
     arrowUp: '<path d="M12 19V5M6 11l6-6 6 6"/>',
-    arrowDown: '<path d="M12 5v14M6 13l6 6 6-6"/>'
+    arrowDown: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+    /* UI-08: altavoz apagado / bajo / alto */
+    sfx0: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9l5 6M21 9l-5 6"/>',
+    sfx1: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 9.5a3.5 3.5 0 0 1 0 5"/>',
+    sfx2: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 9.5a3.5 3.5 0 0 1 0 5M19 7a7 7 0 0 1 0 10"/>'
   };
   /* Un acento por rol: 5 tonos distinguibles, todos >4,5:1 sobre --panel. */
   var ROLE_ACCENT = {
@@ -20720,6 +20743,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     woState.active = true;
     woState.openedAt = Date.now();
     woState.onContinue = o.onContinue || null;
+    if (DCS.ui.sfx) DCS.ui.sfx.play('trophy');
   }
 
   function closeWinnerOverlay() {
@@ -20805,6 +20829,78 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
 </script>
 <script>
 /* ============================================================
+   UI / SFX — UI-08 · audio ligero opcional
+   ------------------------------------------------------------
+   Tonos sintetizados (Web Audio), sin ficheros. Apagado por
+   defecto; preferencia de UI en localStorage 'dcs.sfx' (como
+   'dcs.lang', no es el guardado). Solo se llama desde acciones
+   del usuario, nunca desde render.
+   ============================================================ */
+(function (DCS) {
+  'use strict';
+  var KEY = 'dcs.sfx';
+  var GAIN = [0, 0.05, 0.14];
+  /* [frecuencia Hz, duración s] en secuencia; cada nota < 250 ms */
+  var TONES = {
+    tap: [[660, 0.05]],
+    ok: [[660, 0.08], [880, 0.12]],
+    err: [[220, 0.12], [175, 0.16]],
+    win: [[523, 0.09], [659, 0.09], [784, 0.16]],
+    loss: [[392, 0.14], [311, 0.2]],
+    trophy: [[523, 0.1], [659, 0.1], [784, 0.1], [1047, 0.24]]
+  };
+  var lvl = 0;
+  var ctx = null;
+  try { lvl = Number(localStorage.getItem(KEY)) || 0; } catch (e) { lvl = 0; }
+  if (!(lvl >= 0 && lvl <= 2)) lvl = 0;
+  lvl = Math.floor(lvl);
+
+  function level() { return lvl; }
+  function cycle() {
+    lvl = (lvl + 1) % 3;
+    try { localStorage.setItem(KEY, String(lvl)); } catch (e) { /* sin almacenamiento */ }
+    return lvl;
+  }
+  function play(name) {
+    var notes = TONES[name];
+    if (!lvl || !notes) return;
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!ctx) ctx = new AC();
+      if (ctx.state === 'suspended' && ctx.resume) ctx.resume();
+      var t = ctx.currentTime, g = GAIN[lvl];
+      notes.forEach(function (n) {
+        var osc = ctx.createOscillator(), amp = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.value = n[0];
+        amp.gain.setValueAtTime(0, t);
+        amp.gain.linearRampToValueAtTime(g, t + 0.01);
+        amp.gain.exponentialRampToValueAtTime(0.0001, t + n[1]);
+        osc.connect(amp);
+        amp.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + n[1] + 0.02);
+        t += n[1] * 0.85;
+      });
+    } catch (e) { /* audio opcional: nunca rompe la UI */ }
+  }
+
+  var SFX_I18N = {
+    es: { label: 'Sonido: {{state}}', off: 'apagado', low: 'bajo', high: 'alto' },
+    en: { label: 'Sound: {{state}}', off: 'off', low: 'low', high: 'high' }
+  };
+  if (DCS.i18n && DCS.i18n.catalogs) {
+    ['es', 'en'].forEach(function (code) { if (DCS.i18n.catalogs[code]) DCS.i18n.catalogs[code].sfx = SFX_I18N[code]; });
+  }
+
+  DCS.ui = DCS.ui || {};
+  DCS.ui.sfx = { level: level, cycle: cycle, play: play };
+})(window.DCS = window.DCS || {});
+
+</script>
+<script>
+/* ============================================================
    UI / CENTER MSG — notificación centrada con recuadro
    ------------------------------------------------------------
    Uso: DCS.ui.centerMsg('Decisión aceptada')
@@ -20846,6 +20942,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     if (msg == null || msg === '') return;
     opts = opts || {};
     dismiss();
+    if (DCS.ui.sfx && (opts.tone === 'good' || opts.tone === 'bad')) DCS.ui.sfx.play(opts.tone === 'good' ? 'ok' : 'err');
 
     var bare = !!opts.bare;
     var el = document.createElement('div');
@@ -26332,9 +26429,21 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         '<div class="identity"><span class="nick">' + c.esc(o.nick) + '</span>' + (o.chip || '') +
         (o.meta ? '<span class="meta">' + o.meta + '</span>' : '') + '</div>' +
         '<div class="topbar-right">' + (o.hud || '') +
+        app.sfxToggle() +
         (DCS.i18n ? DCS.i18n.langSwitch({ className: 'lang-switch topbar-lang' }) : '') +
         (o.year != null ? c.badge(o.year, 'info') : '') + (o.actions || '') + '</div>' +
         '</div>' + (o.nav || '') + '</header>';
+    },
+
+    /** UI-08: botón de sonido (apagado/bajo/alto). */
+    sfxToggle: function () {
+      if (!DCS.ui.sfx) return '';
+      var lv = DCS.ui.sfx.level();
+      var st = t('sfx.' + ['off', 'low', 'high'][lv]);
+      var label = t('sfx.label', { state: st });
+      return '<button type="button" class="btn btn-sm btn-ghost sfx-toggle" data-action="sfx-cycle" aria-pressed="' + (lv > 0) +
+        '" aria-label="' + c.esc(label) + '" title="' + c.esc(label) + '">' + c.icon('sfx' + lv) +
+        '<span class="sfx-txt" aria-hidden="true">' + c.esc(st) + '</span></button>';
     },
 
     shell: function (state) {
@@ -26481,7 +26590,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
           ? '<span class="hint gold">' + t('tour.offersPending', { count: state.offers.length }) + '</span>' +
           c.btn(t('tour.viewOffers'), 'nav', { value: 'offers', variant: 'gold' })
           : c.btn(t('tour.skipToMarket'), 'advance-fast', { variant: 'ghost' })) +
-        c.btn(DCS.game.nextLabel(), 'advance', { variant: 'primary', key: 'espacio' }) +
+        c.btn(DCS.game.nextLabel(), 'advance', { variant: 'primary', key: t('ui.keySpace').toLowerCase() }) +
         '</div>';
     },
 
@@ -27197,15 +27306,23 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
           return;
         }
 
-        case 'tour-series':
-          try { DCS.game.simSeries(); } catch (e) { if (window.console) console.error(e); }
+        case 'sfx-cycle':
+          DCS.ui.sfx.cycle();
           app.render();
+          DCS.ui.sfx.play('tap');
           return;
 
-        case 'tour-rest':
-          try { DCS.game.simTournament(); } catch (e) { if (window.console) console.error(e); }
+        case 'tour-series':
+        case 'tour-rest': {
+          /* UI-08: win/loss según la última serie añadida al log */
+          var sLive = DCS.game.state && DCS.game.state.season && DCS.game.state.season.liveTour;
+          var sLen = sLive && sLive.log ? sLive.log.length : 0;
+          try { if (action === 'tour-series') DCS.game.simSeries(); else DCS.game.simTournament(); } catch (e) { if (window.console) console.error(e); }
           app.render();
+          var sLast = sLive && sLive.log && sLive.log.length > sLen ? sLive.log[sLive.log.length - 1] : null;
+          if (sLast && typeof sLast.won === 'boolean') DCS.ui.sfx.play(sLast.won ? 'win' : 'loss');
           return;
+        }
 
         case 'tour-map':
           try { DCS.game.playMap(); } catch (e) { if (window.console) console.error(e); }
@@ -27247,6 +27364,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
           if (accRes.reason === 'missing') return;
           var offer = accRes.offer;
           if (accRes.ok) {
+            DCS.ui.sfx.play('ok');
             app.toast(DCS.t('game.signedWith', { team: offer.teamName }, 'Has firmado con ' + offer.teamName + '.'));
             app.go('dashboard');
           } else {
@@ -27493,7 +27611,10 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         var el = e.target.closest ? e.target.closest('[data-action]') : null;
         if (!el) return;
         e.preventDefault();
-        app.handle(el.getAttribute('data-action'), el.getAttribute('data-value'));
+        var act = el.getAttribute('data-action');
+        /* acciones con tono propio no suenan dos veces */
+        if (['sfx-cycle', 'accept-offer', 'tour-series', 'tour-rest'].indexOf(act) < 0 && el.classList && el.classList.contains('btn')) DCS.ui.sfx.play('tap');
+        app.handle(act, el.getAttribute('data-value'));
       });
       document.addEventListener('keydown', app.keydown);
       /* FIX-01: importar partida desde un .json exportado */
