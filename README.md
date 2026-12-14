@@ -154,6 +154,46 @@ existentes se reparan al cargar con el equipo de la última etapa con mapas.
 
 ---
 
+## Modo Manager — temporada
+
+La temporada del manager (MGR-05) reutiliza el motor de Player Career, sin una ruta paralela:
+
+- **Calendario**: `tournaments.planSeason` con el circuito (`DCS.data.CIRCUIT`) del tier del
+  club, con Rng propio (`seed|MGR05|plan`). Una clasificatoria perdida bloquea el resto de
+  etapas de su objetivo (`gid`), igual que en Player Career.
+- **Torneos**: cada evento es un cuadro real (`buildField` + el club, sembrado con
+  `rankOrder`) jugado en `rkPlayBracket`. El club juega con su alineación y, si hay plan
+  MGR-04, con sus mods y su contra-plan rival. Sin plan, el cuadro es idéntico al de la IA.
+- **Premios y ranking**: `awardRanking`, con la misma clave que un torneo jugado en vivo. El
+  premio entra en la caja una sola vez por edición y `rankSeasonClose` no vuelve a puntuar
+  lo jugado.
+- **Salarios**: se pagan en cuatro periodos a lo largo del calendario. Si no hay caja, no se
+  bloquea nada: queda un atraso y el cierre liquida lo pendiente, aunque la caja quede en
+  negativo.
+- **Cierre**: rollover de plantilla (renueva si el salario cabe en el techo; si no, sustituye;
+  salen los retirados y los suplentes con contrato caducado) y después `evolveWorld`
+  (ranking, ascensos/descensos, mercado IA). El club del manager nunca se disuelve.
+- **Objetivos**: el de la junta (`team.expectation`) y la nómina (sin atrasos ni caja
+  negativa). Se evalúan en el resumen, que también guarda el récord, el ranking de inicio a
+  fin, el balance y el tier de→a; el historial conserva 20 temporadas.
+
+**Veredicto del playtest** (`node tools/manager-playtest.js 2 8`, 3 estrategias × 4
+organizaciones × 2 semillas × 8 temporadas, invariantes OK):
+
+- **T1 funciona y el plan importa**: en weu-T1 (PT-0), con plan, 14 títulos frente a 8 en
+  pasivo, series 274-65 frente a 222-78 y caja final 8,4 M frente a 3,2 M. Objetivos al
+  81-100 %.
+- **T2/T3 no se sostienen**: acaban en el puesto 35 del ranking y con caja negativa (de
+  -25 k a -845 k; la ficticia T3 pasa 6-7 de 8 temporadas en negativo, con un 6-13 % de
+  objetivos). Hay dos causas: solo puntúan las ediciones que juegan, y el único ingreso son
+  los premios, frente a una nómina de 400-700 k en 8 temporadas (los premios suman 4-112 k). Fichar (estrategia
+  investor) mejora la pWin pero hunde más la caja.
+- **¿Merece ampliación?** Sí, pero antes hace falta un ticket de economía y ranking de
+  T2/T3: ingresos base o patrocinio por tier, y puntos por las ediciones que el club no
+  juega (o más eventos). Sin academia, instalaciones, staff ni modo propietario.
+
+---
+
 ## Interfaz
 
 Oscura, competitiva, con identidad propia. La regla es que **el color signifique

@@ -579,5 +579,178 @@ let mgrJson;
   out.push('preparación: A/B distintos, |dp| máx ' + maxDp.toFixed(3) + ' ≤ ' + Dec.CAP + ', contra-plan ' + hi.o.id + '/' + lo.o.id + ', ' + nMaps + ' drafts legales (' + held + ' con lo pedido), cursor intacto');
 }
 
+/* M14 (MGR-05) · bucle de temporada: calendario planSeason, torneos con el club dentro del cuadro, cierre con evolveWorld */
+{
+  Object.keys(mem).forEach(k => delete mem[k]);
+  const W = DCS.engine.world, T = DCS.engine.tournaments, J = x => JSON.stringify(x), clone = x => JSON.parse(J(x));
+  const ROLES = D.ROLE_LIST.slice().sort().join();
+  const make = (seed, c) => {
+    const d = S.newManagerState({ seed, year: 2026 });
+    if (c.tier) c = { teamId: M.listOrgs(d.world, c.region).filter(t => t.tier === c.tier)[0].id };
+    ok(M.takeControl(d, c, who).ok, 'M14: sin carrera ' + seed);
+    return d;
+  };
+  const playAll = s => { let r, n = 0; while ((r = M.playNext(s)).ok) ok(++n < 40, 'M14: calendario sin fin'); ok(r.reason === 'done', 'M14: se bloquea por ' + r.reason); return n; };
+  const check = (s, label) => {
+    ok(new Set(s.world.teams.map(t => t.id)).size === s.world.teams.length, label + ': ids de equipo repetidos');
+    const ids = {};
+    s.world.teams.forEach(t => {
+      ok(t.roster.length === 5 && t.roster.map(m => m.role).sort().join() === ROLES, label + ': plantilla inválida ' + t.id);
+      t.roster.concat(t.bench || []).forEach(m => { ok(!ids[m.id], label + ': NPC repetido ' + m.id); ids[m.id] = 1; });
+    });
+    (s.world.freeAgents || []).forEach(m => { ok(!ids[m.id], label + ': agente libre con club ' + m.id); ids[m.id] = 1; });
+    ok(M.validLineup(M.teamOf(s)) && M.financeOk(s.mgrCareer.finance) && S.validateManager(s) === null, label + ': alineación, caja o carrera inválidas');
+  };
+  const CASES = [['M14-A', { region: 'weu', tier: 1 }], ['M14-B', { region: 'sea', tier: 2 }], ['M14-C', { fictional: { name: 'Garage QA', region: 'sa' } }]];
+  const mainIds = tier => [].concat.apply([], D.CIRCUIT[tier].map(st => [].concat(st.id)));
+  /* a) plan válido, idempotente y del CIRCUIT del tier (el mismo planSeason, sin duplicar) */
+  CASES.forEach(([seed, c]) => {
+    const s = make(seed, c), team = M.teamOf(s);
+    ok(M.startSeason(s).ok, 'M14a: no arranca ' + seed);
+    const plan = J(s.mgrCareer.season.plan);
+    ok(M.startSeason(s).ok && J(s.mgrCareer.season.plan) === plan && s.mgrCareer.season.i === 0, 'M14a: startSeason no es idempotente');
+    ok(T.validatePlan(s.mgrCareer.season.plan).ok, 'M14a: plan inválido ' + J(T.validatePlan(s.mgrCareer.season.plan).errors));
+    ok(plan === J(T.planSeason(s, new DCS.rng.Rng(String(s.seed) + '|MGR05|plan', s.year), team)), 'M14a: el calendario no sale de planSeason');
+    ok(s.mgrCareer.season.plan.filter(e => e.role === 'main').every(e => mainIds(team.tier).indexOf(e.tpl) >= 0), 'M14a: evento fuera del CIRCUIT del tier ' + team.tier);
+    ok(c.fictional ? team.tier === 3 && team.fictional : true, 'M14a: la ficticia no es T3');
+  });
+  /* b) 5 temporadas × 3 semillas con invariantes, sin disolución, sin doble cobro ni re-puntuar */
+  let played = 0;
+  CASES.forEach(([seed, c]) => {
+    const s = make(seed, c), id = s.mgrCareer.teamId;
+    for (let y = 0; y < 5; y++) {
+      const year = s.year;
+      ok(M.startSeason(s).ok, 'M14b: startSeason');
+      played += playAll(s);
+      const res = s.mgrCareer.season.results.filter(r => !r.skipped);
+      res.forEach(r => {
+        const tpl = D.TOURNAMENT_TEMPLATES[r.tpl];
+        ok(s.world.rkLedger[W.rankKey(tpl, year, year, tpl.regional ? M.teamOf(s).region : null)], 'M14b: evento sin ledger ' + r.tpl);
+        ok(r.placement >= 1 && r.placement <= r.field, 'M14b: el club no está en el cuadro ' + r.tpl);
+      });
+      const pts0 = M.teamOf(s).rk.y[year] || 0, bal0 = s.mgrCareer.finance.balance;
+      ok(M.playNext(s).reason === 'done' && M.closeSeason(clone(s)).ok, 'M14b: cierre');
+      const r = M.closeSeason(s);
+      ok(r.ok && s.year === year + 1 && s.mgrCareer.season === null && s.mgrCareer.seasons === y + 1, 'M14b: el año no avanza');
+      ok((M.teamOf(s).rk.y[year] || 0) === pts0, 'M14b: rankSeasonClose re-puntuó al club del manager');
+      ok(M.teamOf(s) && M.teamOf(s).id === id && !(s.world.dissolutions || []).some(d => d.id === id), 'M14b: el club se disolvió');
+      const keys = s.mgrCareer.finance.tx.filter(x => x.y === year).map(x => x.key);
+      ok(new Set(keys).size === keys.length && [1, 2, 3, 4].every(q => keys.indexOf('salary|' + year + '|' + q) >= 0), 'M14b: salarios sin liquidar o duplicados');
+      ok(s.mgrCareer.finance.balance <= bal0, 'M14b: el cierre cobró algo');
+      check(s, 'M14b ' + seed + '@' + s.year);
+    }
+    ok(s.mgrCareer.history.length === 5, 'M14b: historial incompleto');
+  });
+  /* c) consecuencias: sin plan, mismo cuadro que sin hook; fichaje+sustitución+plan cambian lvl, pWin, traza y caja */
+  {
+    const s = make('M14-C1', { region: 'weu', tier: 2 }), team = M.teamOf(s), tpl = D.TOURNAMENT_TEMPLATES.t2_league;
+    const key = W.rankKey(tpl, s.year, s.year, team.region);
+    const field = T.buildField(s, new DCS.rng.Rng('x', 0), tpl, team).teams.concat([team]), seeded = W.rankOrder(s, field, key);
+    const recs = [], a = W.playBracket(s, tpl, seeded, key), b = W.playBracket(s, tpl, seeded, key, { mgr: { id: team.id, ctxFor: () => null, onSeries: x => recs.push(x) } });
+    ok(J(a) === J(b) && J(a.final) === J(b.final) && recs.length > 0 && recs.every(x => x.trace === null && x.pWin > 0), 'M14c: sin plan el cuadro cambia con el hook');
+    const ctl = make('M14-C2', { region: 'weu', tier: 2 }), inv = clone(ctl);
+    const fa = M.marketFor(inv, null, 999).filter(x => !x.reason)[0];
+    ok(fa && M.signFreeAgent(inv, fa.id).ok && M.substitute(inv, fa.id).ok, 'M14c: no ficha ni sustituye');
+    ok(M.setMatchPlan(inv, { aggression: 'early', scaling: 'gamble', mapControl: 'press' }).ok, 'M14c: sin plan');
+    [ctl, inv].forEach(x => { M.startSeason(x); playAll(x); });
+    const agg = x => { const r = x.mgrCareer.season.results.filter(e => !e.skipped); return { lvl: r.map(e => e.lvl).join(), pw: r.map(e => e.pWin).join(), tr: r.filter(e => e.trace).length }; };
+    const A = agg(ctl), B = agg(inv);
+    ok(A.lvl !== B.lvl && A.pw !== B.pw && A.tr === 0 && B.tr > 0, 'M14c: el plan o el fichaje no cambian lvl/pWin/traza ' + J([A, B]));
+    ok(ctl.mgrCareer.finance.balance !== inv.mgrCareer.finance.balance, 'M14c: la caja no cambia');
+    ok(inv.mgrCareer.finance.tx.every(x => typeof x.key === 'string' && x.key && inv.mgrCareer.finance.keys[x.key]), 'M14c: movimiento sin clave');
+    ok(inv.mgrCareer.season.results.filter(e => e.trace).every(e => e.trace.events.length > 0 && e.trace.mods), 'M14c: traza sin eventos o mods');
+  }
+  /* d) guardar/recargar en pretemporada, a mitad y tras cerrar = ejecución continua */
+  {
+    const base = make('M14-D', { region: 'sea', tier: 2 });
+    const cont = clone(base);
+    M.startSeason(cont); playAll(cont); const sc = M.closeSeason(cont).summary; M.startSeason(cont);
+    S.saveManager(clone(base));
+    let s = S.loadManager();
+    M.startSeason(s); M.playNext(s); M.playNext(s);
+    S.saveManager(s); s = S.loadManager();
+    s = S.reviveManager(S.exportManagerJson(s)).state;
+    ok(S.importManagerJson(S.exportManagerJson(s)).ok, 'M14d: importar a mitad');
+    s = S.loadManager();
+    playAll(s);
+    const sr = M.closeSeason(s).summary;
+    S.saveManager(s); s = S.loadManager();
+    M.startSeason(s);
+    ok(J(sr) === J(sc) && s.mgrCareer.finance.balance === cont.mgrCareer.finance.balance, 'M14d: recargar cambia el resumen o la caja');
+    ok(J(s.mgrCareer.season.plan) === J(cont.mgrCareer.season.plan) && J(s.world.teams) === J(cont.world.teams), 'M14d: la temporada siguiente difiere');
+    const old = clone(base); delete old.mgrCareer.season; delete old.mgrCareer.history; delete old.mgrCareer.matchPlan; delete old.mgrCareer.lastPrep;
+    const ro = S.reviveManager(J(old)).state;
+    ok(ro && ro.mgrCareer.season === null && Array.isArray(ro.mgrCareer.history) && J(S.reviveManager(J(ro)).state) === J(ro), 'M14d: guardado MGR-04 sin defaults');
+    ok(M.startSeason(ro).ok && M.playNext(ro).ok, 'M14d: un guardado MGR-04 no arranca la temporada');
+  }
+  /* e) resumen con objetivos, ranking y tier; atrasos → caja negativa y nómina incumplida; el tier decide el plan siguiente */
+  {
+    const s = make('M14-E', { region: 'weu', tier: 2 });
+    M.startSeason(s); playAll(s);
+    const sm = M.closeSeason(s).summary;
+    ok(sm.objectives.length === 2 && sm.objectives.every(o => typeof o.k === 'string' && typeof o.met === 'boolean') && sm.objectives[1].k === 'mgr.obj.payroll', 'M14e: objetivos ' + J(sm.objectives));
+    ok(/^phrase\.expect/.test(sm.objectives[0].k) && sm.rankStart > 0 && sm.rankEnd > 0 && [1, 2, 3].indexOf(sm.tierTo) >= 0 && sm.tierFrom === 2, 'M14e: resumen incompleto ' + J(sm));
+    ok(sm.net === sm.balanceEnd - sm.balanceStart && typeof sm.record.titles === 'number' && sm.rollover.lineup === true, 'M14e: balance o rollover');
+    const p = clone(s), f = p.mgrCareer.finance, cut = f.balance - 1000;
+    f.balance -= cut; f.opening -= cut;
+    M.startSeason(p); playAll(p);
+    ok(p.mgrCareer.season.arrears.length > 0, 'M14e: sin atrasos con la caja vacía');
+    const sp = M.closeSeason(p).summary;
+    ok(sp.balanceEnd < 0 && p.mgrCareer.finance.balance < 0 && !sp.objectives[1].met && M.financeOk(p.mgrCareer.finance) && S.validateManager(p) === null, 'M14e: atrasos sin caja negativa o con nómina cumplida ' + J(sp));
+    const q = clone(s), t = M.teamOf(q), nt = t.tier === 3 ? 2 : 3;
+    const x0 = clone(s); M.startSeason(x0);
+    t.tier = nt; M.startSeason(q);
+    ok(J(q.mgrCareer.season.plan) !== J(x0.mgrCareer.season.plan) && q.mgrCareer.season.plan.filter(e => e.role === 'main').every(e => mainIds(nt).indexOf(e.tpl) >= 0), 'M14e: el cambio de tier no cambia el plan');
+  }
+  /* inercia: sin mgrCareer, evolveWorld y rkPlayBracket dejan el mismo mundo (con o sin hook ajeno al cuadro) */
+  {
+    const a = S.newManagerState({ seed: 'M14-I', year: 2026 }), b = clone(a);
+    delete b.mgrCareer;
+    const tpl = D.TOURNAMENT_TEMPLATES.t2_league, field = a.world.teams.filter(t => t.region === 'weu').slice(0, tpl.field), key = 'inertia';
+    const ra = W.playBracket(a, tpl, field, key), rb = W.playBracket(b, tpl, b.world.teams.filter(t => t.region === 'weu').slice(0, tpl.field), key, { mgr: { id: 'nadie', ctxFor: () => fail('hook'), onSeries: () => fail('hook') } });
+    ok(J(ra) === J(rb), 'M14 inercia: el cuadro cambia');
+    W.evolveWorld(a, new DCS.rng.Rng('M14-I|w', a.year), []); W.evolveWorld(b, new DCS.rng.Rng('M14-I|w', b.year), []);
+    ok(J(a.world) === J(b.world), 'M14 inercia: evolveWorld cambia sin mgrCareer');
+  }
+  out.push('temporada: 3 calendarios de planSeason, 5×3 temporadas (' + played + ' eventos) sin bloqueos, cuadro sin plan = sin hook, guardar/recargar determinista, atrasos → caja negativa');
+}
+
+/* M15 (MGR-05) · tarjeta de temporada ES/EN en tres estados y flujo por acciones */
+{
+  Object.keys(mem).forEach(k => delete mem[k]);
+  const app = DCS.ui.app;
+  G.manager.newDraft('MGR-15');
+  ok(G.manager.start({ teamId: G.manager.orgs('weu').filter(o => o.tier === 2)[0].id }, who).ok, 'M15: sin carrera');
+  app.view = 'mgr-hub';
+  const paint = (label, keys) => ['es', 'en'].forEach(lang => {
+    DCS.i18n.setLang(lang, { render: false });
+    const html = DCS.ui.screens.mgrHub();
+    keys.forEach(k => ok(html.indexOf(DCS.i18n.t(k, { year: '' }).split('{{')[0].trim().slice(0, 8)) >= 0, 'M15 ' + label + ' ' + lang + ': falta ' + k));
+    ok(!/mgr\.|phrase\.|undefined|NaN/.test(html.replace(/data-action="mgr-[a-z-]+"/g, '')), 'M15 ' + label + ' ' + lang + ': textos sin traducir');
+    ok(html.indexOf(DCS.i18n.t('mgr.hubSub')) >= 0 && !/tickets/.test(html), 'M15 ' + label + ' ' + lang + ': hubSub antiguo');
+  });
+  paint('sin temporada', ['mgr.season.title', 'mgr.season.none']);
+  ok(/data-action="mgr-season-start"/.test(DCS.ui.screens.mgrHub()), 'M15: sin botón de iniciar');
+  const n0 = toasts.length;
+  app.handle('mgr-play-next');
+  ok(toasts.length === n0 + 1 && toasts[n0] === DCS.i18n.t('mgr.season.why.season'), 'M15: jugar sin temporada no avisa');
+  app.handle('mgr-season-start');
+  ok(S.loadManager().mgrCareer.season && S.loadManager().mgrCareer.season.i === 0, 'M15: iniciar no guarda');
+  app.handle('mgr-season-close');
+  ok(toasts[toasts.length - 1] === DCS.i18n.t('mgr.season.why.open'), 'M15: cerrar con eventos pendientes no avisa');
+  app.handle('mgr-play-next');
+  paint('a mitad', ['mgr.season.calendar', 'mgr.season.play', 'mgr.season.st.played', 'mgr.season.cash']);
+  let guard = 0;
+  while (G.manager.seasonView().season.next) { app.handle('mgr-play-next'); ok(++guard < 40, 'M15: calendario sin fin'); }
+  ok(/data-action="mgr-season-close"/.test(DCS.ui.screens.mgrHub()), 'M15: sin botón de cerrar');
+  const y = G.manager.state.year;
+  app.handle('mgr-season-close');
+  ok(G.manager.state.year === y + 1 && S.loadManager().year === y + 1 && S.loadManager().mgrCareer.history.length === 1, 'M15: el cierre no se guarda');
+  paint('tras el cierre', ['mgr.season.history', 'mgr.season.last', 'mgr.season.none']);
+  const html = DCS.ui.screens.mgrHub();
+  ok(html.indexOf(DCS.i18n.t('mgr.obj.payroll')) >= 0 && /data-action="mgr-season-start"/.test(html), 'M15: resumen sin objetivos o sin iniciar la siguiente');
+  out.push('temporada en la UI: 3 estados ES/EN, ' + (guard + 2) + ' eventos por acciones, cierre guardado');
+}
+
 console.log('OK: manager — borrador determinista, organizaciones con región, tier, plantilla, presupuesto y objetivos; control de una existente o de una ficticia pequeña sin romper el mundo; ' +
   'identidad y carrera fuera del mundo compartido; jugador y manager se crean y recargan sin interferencia; atribuciones; pantallas ES/EN y flujo: ' + out.join('; '));

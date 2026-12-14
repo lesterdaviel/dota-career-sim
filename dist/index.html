@@ -10044,7 +10044,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       /* Disolución (nunca el equipo del jugador aquí: se gestiona
          como evento propio para que tenga peso narrativo) */
       var risk = 0.05 + (team.resources < 25 ? 0.07 : 0) + (team.quality < mean - 7 ? 0.05 : 0);
-      if (!team.hasPlayer && rng.chance(risk)) {
+      if (!team.hasPlayer && team.id !== managedId(state) && rng.chance(risk)) {   /* MGR-05: ni el club del manager */
         replacements.push(team);
       }
       team.points = 0;
@@ -10367,8 +10367,11 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   /* CORE-03: torneo jugado con el motor neutral y un Rng propio derivado de
      la semilla (no toca el rng de la carrera ni state.player). field viene
      en orden de siembra. Devuelve los ids del 1.º al último. */
-  function rkPlayBracket(state, tpl, field, key) {
-    var M = DCS.engine.match, T = DCS.engine.tournaments;
+  /* MGR-05: opts.mgr = {id, ctxFor(oppId, fmt), onSeries(rec)} mete al club
+     del manager con su plan (ctxFor → null = serie neutral de siempre);
+     sin opts, mismo flujo y mismo consumo de rng. */
+  function rkPlayBracket(state, tpl, field, key, opts) {
+    var M = DCS.engine.match, T = DCS.engine.tournaments, g = opts && opts.mgr;
     var rng = new DCS.rng.Rng(String(state.seed) + '|AISIM|' + key, 0);
     var n = field.length;
     if (!n) return [];
@@ -10386,9 +10389,27 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       var r = row[id];
       return Object.assign({}, side[id], { fatigue: Math.min(40, (r.seriesW + r.seriesL) * 4) });
     }
-    function play(a, b, fmt) {
+    function base(a, b, fmt) {
       return M.simulateTeamSeries(rng, { teamLevel: lvl[a], oppLevel: lvl[b], format: fmt, prestige: tpl.prestige,
         us: sideNow(a), them: sideNow(b), draftCtx: { seed: state.seed, year: state.year, full: false } });
+    }
+    function flip(r) { return { won: r.won === null ? null : !r.won, mapsWon: r.mapsLost, mapsLost: r.mapsWon, maps: (r.maps || []).map(function (m) { return { win: !m.win, pWin: 1 - m.pWin }; }) }; }
+    function play(a, b, fmt) {
+      if (!g || (a !== g.id && b !== g.id)) return base(a, b, fmt);
+      var opp = a === g.id ? b : a, c = g.ctxFor(opp, fmt), mine, r;
+      if (c) {
+        c.ctx.format = fmt; c.ctx.prestige = tpl.prestige;
+        c.ctx.us.fatigue = sideNow(g.id).fatigue; c.ctx.them.fatigue = sideNow(opp).fatigue;
+        mine = M.simulateTeamSeries(rng, c.ctx);
+        r = a === g.id ? mine : flip(mine);
+      } else {
+        r = base(a, b, fmt);
+        mine = a === g.id ? r : flip(r);
+      }
+      var ps = (mine.maps || []).map(function (m) { return m.pWin; });
+      g.onSeries({ oppId: opp, won: mine.won, mapsWon: mine.mapsWon, mapsLost: mine.mapsLost,
+        pWin: ps.length ? ps.reduce(function (x, y) { return x + y; }, 0) / ps.length : null, trace: c ? c.trace : null });
+      return r;
     }
     function group(a, b) {
       var r = play(a.id, b.id, tpl.format);
@@ -10437,7 +10458,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   function rankSeasonClose(state) {
     var w = state.world, year = state.year, cfg = RANKING_CONFIG;
     ensureRanking(w, year);
-    var pid = state.player && state.player.teamId;
+    var pid = (state.player && state.player.teamId) || managedId(state);   /* MGR-05: el manager juega su calendario */
     var before = {};
     rankingTable(state, null).forEach(function (r) { before[r.id] = r.rank; });
     var T = D.TOURNAMENT_TEMPLATES || {};
@@ -18655,27 +18676,10 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     if (!opp || opp.id === team.id) return { ok: false, reason: 'opp' };
     var c = checkPlan(state, plan);
     if (c.reason) return { ok: false, reason: c.reason };
-    var p = c.plan, on = planOn(p), W = DCS.engine.world, Dr = DCS.engine.draft, Dec = DCS.engine.decisions, x = sCtx(state);
-    var tag = String(opts.tag == null ? '' : opts.tag);
-    var lv = function (t) { return W.lineupStrength(t.roster.map(function (m) { return m.rating; }), t); };
-    var us = W.teamSide(x, team), them = W.teamSide(x, opp);
-    us.draft = Dr.drafterProfile(x, team); them.draft = Dr.drafterProfile(x, opp);
-    var draftCtx = { seed: state.seed, year: state.year, full: true }, events = [], rival = null, r = { mods: null, events: [] };
-    var ctx = { teamLevel: lv(team), oppLevel: lv(opp), format: opts.format || 'bo3', us: us, them: them, draftCtx: draftCtx };
-    if (on) {
-      rival = counterPlan(state, opp, p);
-      events.push(rival.event);
-      /* una sola autoridad de draft por lado: el manager y la IA rival */
-      if (p.aggression !== 'auto') { us.draft.direction = p.aggression; us.draft.authority = 1; }
-      them.draft.direction = rival.aggression; them.draft.authority = 1;
-      if (p.picks.length || p.bans.length) draftCtx.lock = { picks: p.picks, bans: p.bans };
-      var dec = { draft: p.aggression, tempo: p.scaling, lane: p.mapControl };
-      r = Dec.resolveMods({ teamLevel: ctx.teamLevel, oppLevel: ctx.oppLevel, maps: [] }, dec, rival.aggression,
-        new DCS.rng.Rng(String(state.seed) + '|MGR04|' + tag + '|DEC', 0),
-        { mode: 'manager', us: us, them: them, role: 'mid', attrs: { mech: us.mech, sense: us.sense }, comfort: 50 });
-      events = events.concat(r.events);
-      ctx.mods = r.mods;
-    }
+    var p = c.plan, tag = String(opts.tag == null ? '' : opts.tag);
+    var b = planCtx(state, team, opp, p, tag, true);
+    var ctx = b.ctx, draftCtx = ctx.draftCtx, events = b.events, rival = b.rival, r = b.r;
+    ctx.format = opts.format || 'bo3';
     var res = DCS.engine.match.simulateTeamSeries(new DCS.rng.Rng(String(state.seed) + '|MGR04|' + tag, 0), ctx);
     var pk = function (s) { return { picks: s.picks.map(function (q) { return { pos: q.pos, heroId: q.heroId }; }), bans: s.bans.slice(), style: s.style }; };
     var maps = res.maps.map(function (m) { return { win: m.win, pWin: Math.round(m.pWin * 1000) / 1000, draft: { us: pk(m.draft.us), them: pk(m.draft.them) } }; });
@@ -18694,6 +18698,194 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     }
     return out;
   }
+  /* MGR-05: contexto de serie del manager con su plan (lo comparten la serie
+     rápida y el cuadro de rkPlayBracket); sin formato, prestige ni fatiga */
+  function planCtx(state, team, opp, p, tag, full) {
+    var on = planOn(p), W = DCS.engine.world, Dr = DCS.engine.draft, Dec = DCS.engine.decisions, x = sCtx(state);
+    var lv = function (t) { return W.lineupStrength(t.roster.map(function (m) { return m.rating; }), t); };
+    var us = W.teamSide(x, team), them = W.teamSide(x, opp);
+    us.draft = Dr.drafterProfile(x, team); them.draft = Dr.drafterProfile(x, opp);
+    var draftCtx = { seed: state.seed, year: state.year, full: full }, events = [], rival = null, r = { mods: null, events: [] };
+    var ctx = { teamLevel: lv(team), oppLevel: lv(opp), us: us, them: them, draftCtx: draftCtx };
+    if (on) {
+      rival = counterPlan(state, opp, p);
+      events.push(rival.event);
+      /* una sola autoridad de draft por lado: el manager y la IA rival */
+      if (p.aggression !== 'auto') { us.draft.direction = p.aggression; us.draft.authority = 1; }
+      them.draft.direction = rival.aggression; them.draft.authority = 1;
+      if (p.picks.length || p.bans.length) draftCtx.lock = { picks: p.picks, bans: p.bans };
+      var dec = { draft: p.aggression, tempo: p.scaling, lane: p.mapControl };
+      r = Dec.resolveMods({ teamLevel: ctx.teamLevel, oppLevel: ctx.oppLevel, maps: [] }, dec, rival.aggression,
+        new DCS.rng.Rng(String(state.seed) + '|MGR04|' + tag + '|DEC', 0),
+        { mode: 'manager', us: us, them: them, role: 'mid', attrs: { mech: us.mech, sense: us.sense }, comfort: 50 });
+      events = events.concat(r.events);
+      ctx.mods = r.mods;
+    }
+    return { ctx: ctx, events: events, rival: rival, r: r };
+  }
+
+  /* ------------------------------------------------------------
+     MGR-05 · Bucle de temporada. Calendario = planSeason (circuito
+     DCS-08); cada evento se juega en rkPlayBracket con el club dentro
+     del cuadro y su plan MGR-04, y puntúa/cobra con awardRanking. El
+     cierre liquida salarios (la caja puede quedar en negativo), renueva
+     la plantilla y pasa el año con evolveWorld. Rng propios
+     ('|MGR05|'): nunca state.cursor.
+     ------------------------------------------------------------ */
+  var HISTORY_MAX = 20;
+  function rankNow(state, id) {
+    var r = DCS.engine.world.rankingTable(state, null).filter(function (x) { return x.id === id; })[0];
+    return r ? r.rank : null;
+  }
+  function pending(s) {
+    return s.plan.slice(s.i).some(function (e) { return !s.blocked[e.gid]; });
+  }
+  /** calendario del año (idempotente para el mismo año) */
+  function startSeason(state) {
+    var team = teamOf(state), c = state && state.mgrCareer;
+    if (!team) return { ok: false, reason: 'gone' };
+    if (c.season && c.season.year === state.year) return { ok: true, season: c.season };
+    var plan = DCS.engine.tournaments.planSeason(state, new DCS.rng.Rng(String(state.seed) + '|MGR05|plan', state.year), team);
+    c.season = { year: state.year, tier: team.tier, plan: plan, i: 0, results: [], blocked: {}, status: plan.length ? 'open' : 'done',
+      arrears: [], rankStart: rankNow(state, team.id), balanceStart: ensureFinance(state).balance };
+    return { ok: true, season: c.season };
+  }
+  /** juega el siguiente evento no bloqueado del calendario */
+  function playNext(state) {
+    var team = teamOf(state), c = state && state.mgrCareer, s = c && c.season;
+    if (!team) return { ok: false, reason: 'gone' };
+    if (!s || s.year !== state.year) return { ok: false, reason: 'season' };
+    if (!validLineup(team)) return { ok: false, reason: 'lineup' };
+    while (s.i < s.plan.length && s.blocked[s.plan[s.i].gid]) {
+      s.results.push({ i: s.i, tpl: s.plan[s.i].tpl, gid: s.plan[s.i].gid, role: s.plan[s.i].role, name: s.plan[s.i].name, skipped: true });
+      s.i++;
+    }
+    if (s.i >= s.plan.length) { s.status = 'done'; return { ok: false, reason: 'done', done: true }; }
+    var W = DCS.engine.world, e = s.plan[s.i], tpl = D.TOURNAMENT_TEMPLATES[e.tpl], f = ensureFinance(state);
+    /* salarios: los periodos vencidos hasta este evento; sin caja, atraso (no bloquea) */
+    var due = Math.min(PERIODS, Math.floor(s.i * PERIODS / s.plan.length) + 1);
+    while (f.q < due) {
+      if (!payPeriod(state).ok) { if (s.arrears.indexOf(f.q + 1) < 0) s.arrears.push(f.q + 1); break; }
+    }
+    var region = tpl.regional ? team.region : null, key = W.rankKey(tpl, state.year, state.year, region), bkey = key + '|MGR05|' + s.i;
+    var field = DCS.engine.tournaments.buildField(state, new DCS.rng.Rng(String(state.seed) + '|MGR05|field|' + bkey, 0), tpl, team).teams.concat([team]);
+    var cp = c.matchPlan ? checkPlan(state, c.matchPlan) : null, p = cp && cp.plan && planOn(cp.plan) ? cp.plan : null;
+    var n = 0, rec = { w: 0, l: 0, pSum: 0, pN: 0, trace: null };
+    var ids = W.playBracket(state, tpl, W.rankOrder(state, field, bkey), bkey, { mgr: {
+      id: team.id,
+      ctxFor: function (oppId) {
+        if (!p) return null;
+        var b = planCtx(state, team, W.getTeam(state, oppId), p, bkey + '|' + (n++), !!(p.picks.length || p.bans.length));
+        return { ctx: b.ctx, trace: { events: b.events, mods: b.r.mods,
+          rivalPlan: b.rival ? { aggression: b.rival.aggression, read: b.rival.read, strat: b.rival.strat, bar: b.rival.bar } : null } };
+      },
+      onSeries: function (x) {
+        if (x.won === true) rec.w++; else if (x.won === false) rec.l++;
+        if (x.pWin != null) { rec.pSum += x.pWin; rec.pN++; }
+        if (x.trace) rec.trace = x.trace;
+      }
+    } });
+    var placement = ids.indexOf(team.id) + 1, bal = f.balance;
+    var pts = W.awardRanking(state, tpl, state.year, state.year, ids.map(function (id, k) { return { teamId: id, p: k + 1 }; }),
+      { region: region, name: e.name, field: tpl.field });
+    var q = (e.role === 'open' || e.role === 'closed') ? D.qualifiedAt(tpl, placement) : null;
+    if (q === false) s.blocked[e.gid] = true;
+    var r = { i: s.i, tpl: e.tpl, gid: e.gid, role: e.role, name: e.name, intl: !tpl.regional, placement: placement, field: ids.length,
+      pts: pts, prize: f.balance - bal, w: rec.w, l: rec.l, pWin: rec.pN ? Math.round(rec.pSum / rec.pN * 1000) / 1000 : null,
+      lvl: Math.round(W.lineupStrength(team.roster.map(function (m) { return m.rating; }), team) * 10) / 10,
+      qualified: q, plan: !!p, trace: rec.trace };
+    s.results.push(r);
+    s.i++;
+    if (!pending(s)) s.status = 'done';
+    return { ok: true, result: r, done: s.status === 'done' };
+  }
+  /** fin de contratos: renueva si cabe en el techo, si no sustituye; fuera retirados y banquillo caducado */
+  function rollover(state) {
+    var team = teamOf(state), W = DCS.engine.world, K = DCS.engine.contracts, year = state.year;
+    var rng = new DCS.rng.Rng(String(state.seed) + '|MGR05|roll', year), cap = K.budgetCap(team, 0);
+    var out = { renewed: [], released: [], retired: [], signed: [] };
+    team.roster.forEach(function (m, i) {
+      if (!m.retiring && K.yearsLeft(m.contract, year) > 0) return;
+      if (!m.retiring && W.npcAsk(m) <= cap) { W.signNpc(state, team, m, 'renewal'); out.renewed.push(m.nick); return; }
+      var why = m.retiring ? 'retire' : 'release';
+      out[why === 'retire' ? 'retired' : 'released'].push(m.nick);
+      W.releaseNpc(state, team, m, why);
+      team.roster[i] = W.recruitNpc(state, team, m.role, rng, { bought: {}, sold: {}, noTransfer: true });
+      out.signed.push(team.roster[i].nick);
+    });
+    /* el banquillo no pasa por npcMarket: aquí se le descuenta el año */
+    team.bench = benchOf(team).filter(function (m) {
+      var gone = m.retiring || K.yearsLeft(m.contract, year) === 0;
+      if (gone) { out[m.retiring ? 'retired' : 'released'].push(m.nick); W.releaseNpc(state, team, m, m.retiring ? 'retire' : 'release'); }
+      else if (m.contract.signedYear !== year) m.contract.years--;
+      return !gone;
+    });
+    out.lineup = validLineup(team);
+    return out;
+  }
+  /* ponytail: lectura simple de la expectativa de la junta (tier, títulos,
+     internacionales); afinar con UI-paso B si la junta necesita matices */
+  function evalObjectives(state, sm) {
+    var team = teamOf(state), b = budgetOf(team), rec = sm.record;
+    var exp = sm.expectation || team.expectation;
+    var met = {
+      'phrase.expectStayUp': sm.tierTo <= sm.tierFrom, 'phrase.expectSolid': sm.tierTo <= sm.tierFrom, 'phrase.expectKeep': sm.tierTo <= sm.tierFrom,
+      'phrase.expectPromote': sm.tierTo < sm.tierFrom, 'phrase.expectT1': sm.tierTo === 1,
+      'phrase.expectWinDiv': rec.titles > 0, 'phrase.expectIntl': rec.intl > 0, 'phrase.expectPlayoffs': rec.intlBest != null && rec.intlBest <= 8,
+      'phrase.expectTI': rec.ti, 'phrase.expectTitles': rec.intlTitles > 0
+    }[exp];
+    return [{ k: exp, met: !!met }, { k: 'mgr.obj.payroll', met: !sm.arrears.length && sm.balanceEnd >= 0 && b.payroll <= b.total }];
+  }
+  /** cierre: salarios pendientes, renovaciones, evolveWorld y resumen */
+  function closeSeason(state) {
+    var team = teamOf(state), c = state && state.mgrCareer, s = c && c.season, W = DCS.engine.world;
+    if (!team) return { ok: false, reason: 'gone' };
+    if (!s || s.year !== state.year) return { ok: false, reason: 'season' };
+    if (pending(s)) return { ok: false, reason: 'open' };
+    var f = ensureFinance(state), y = state.year;
+    for (var q = f.q + 1; q <= PERIODS; q++) {
+      var cost = periodCost(team);
+      if (cost > f.balance && s.arrears.indexOf(q) < 0) s.arrears.push(q);
+      post(state, 'salary|' + y + '|' + q, 'salary', -cost, 'Q' + q);
+      f.q = q;
+    }
+    var rec = { titles: 0, best: null, prizes: 0, w: 0, l: 0, intl: 0, intlBest: null, intlTitles: 0, ti: false };
+    s.results.forEach(function (r) {
+      if (r.skipped) return;
+      rec.prizes += r.prize; rec.w += r.w; rec.l += r.l;
+      if (r.role !== 'main') return;
+      if (r.placement === 1) rec.titles++;
+      rec.best = rec.best == null ? r.placement : Math.min(rec.best, r.placement);
+      if (r.intl) { rec.intl++; rec.intlBest = rec.intlBest == null ? r.placement : Math.min(rec.intlBest, r.placement); if (r.placement === 1) rec.intlTitles++; }
+      if (r.tpl === 'ti') rec.ti = true;
+    });
+    var balanceEnd = f.balance, expectation = team.expectation, tierFrom = s.tier;
+    var roll = rollover(state);
+    W.evolveWorld(state, new DCS.rng.Rng(String(state.seed) + '|MGR05|world', y), []);
+    team = teamOf(state);
+    var sm = { year: y, record: rec, rankStart: s.rankStart, rankEnd: rankNow(state, team.id),
+      balanceStart: s.balanceStart, balanceEnd: balanceEnd, net: balanceEnd - s.balanceStart, arrears: s.arrears.slice(),
+      expectation: expectation, tierFrom: tierFrom, tierTo: team.tier, rollover: roll };
+    sm.objectives = evalObjectives(state, sm);
+    if (!financeOk(f)) throw new Error('MGR-05: caja incoherente');
+    state.year++;
+    c.seasons++;
+    if (!Array.isArray(c.history)) c.history = [];
+    c.history.push(sm);
+    if (c.history.length > HISTORY_MAX) c.history.splice(0, c.history.length - HISTORY_MAX);
+    c.season = null;
+    c.objectives = objectivesOf(team);
+    return { ok: true, summary: sm };
+  }
+  /** vista del calendario para la UI */
+  function seasonView(state) {
+    var team = teamOf(state), c = state && state.mgrCareer;
+    if (!team) return null;
+    var s = c.season;
+    return { year: state.year, season: s ? { year: s.year, status: s.status, i: s.i, plan: s.plan, results: s.results, blocked: s.blocked, arrears: s.arrears,
+      next: s.plan.slice(s.i).filter(function (e) { return !s.blocked[e.gid]; })[0] || null } : null,
+      canClose: !!s && !pending(s), last: (c.history || [])[(c.history || []).length - 1] || null, history: (c.history || []).slice(-5).reverse() };
+  }
 
   DCS.engine.manager = {
     POWERS: POWERS, POWER_LIST: POWER_LIST, can: can,
@@ -18703,7 +18895,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     signReason: signReason, signFreeAgent: signFreeAgent, substitute: substitute, release: release,
     PERIODS: PERIODS, ensureFinance: ensureFinance, financeOk: financeOk, financeView: financeView,
     offerFor: offerFor, payPeriod: payPeriod, collectPrize: collectPrize,
-    PLAN_OPTS: PLAN_OPTS, setMatchPlan: setMatchPlan, counterPlan: counterPlan, prepReport: prepReport, simulatePlannedSeries: simulatePlannedSeries
+    PLAN_OPTS: PLAN_OPTS, setMatchPlan: setMatchPlan, counterPlan: counterPlan, prepReport: prepReport, simulatePlannedSeries: simulatePlannedSeries,
+    startSeason: startSeason, playNext: playNext, rollover: rollover, closeSeason: closeSeason, seasonView: seasonView, evalObjectives: evalObjectives
   };
 
   if (DCS.i18n && DCS.i18n.catalogs) {
@@ -18718,7 +18911,19 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         pickOne: 'Elige una organización para ver sus datos.', confirm: 'Tomar el control', back: 'Volver',
         tier: 'Tier', roster: 'Plantilla', budget: 'Presupuesto', budgetTotal: 'Masa salarial máxima', payroll: 'Salarios actuales',
         room: 'Margen', objectives: 'Objetivos', powers: 'Atribuciones', resources: 'Recursos', reputation: 'Reputación',
-        hubSub: 'Tu organización. Las temporadas de gestión llegan en los próximos tickets.',
+        hubSub: 'Tu organización: juega el calendario de tu circuito, cuadra la caja y cumple los objetivos de la junta.',
+        season: { title: 'Temporada', sub: 'El calendario del circuito de tu tier. Cada evento se juega en un cuadro real con tu alineación y tu plan de partido; los premios entran en la caja.',
+          none: 'No hay temporada en curso.', start: 'Iniciar temporada {{year}}', play: 'Jugar siguiente evento', close: 'Cerrar temporada',
+          next: 'Próximo: {{name}} · semana {{week}}', calendar: 'Calendario', week: 'Sem. {{week}}',
+          st: { pending: 'Pendiente', played: 'Jugado', blocked: 'Bloqueado' },
+          result: '{{place}}.º de {{field}} · series {{w}}-{{l}} · premio {{prize}}', planOn: 'Con tu plan',
+          cash: 'Caja', arrears: 'Atrasos de salario: periodos {{list}}', noArrears: 'Salarios al día.',
+          last: 'Resumen de {{year}}', record: '{{titles}} títulos · mejor puesto {{best}} · series {{w}}-{{l}} · premios {{prizes}}',
+          rank: 'Ranking: {{from}} → {{to}}', balance: 'Caja: {{from}} → {{to}} (neto {{net}})', tier: 'Tier {{from}} → {{to}}',
+          roll: 'Renovados {{renewed}} · liberados {{released}} · retirados {{retired}} · reclutados {{signed}}',
+          met: 'Cumplido', missed: 'No cumplido', history: 'Historial', hist: '{{year}} · #{{rank}} · T{{tier}} · {{titles}} títulos · neto {{net}}',
+          started: 'Temporada {{year}} iniciada.', played: '{{name}}: puesto {{place}}.', closed: 'Temporada {{year}} cerrada.',
+          why: { season: 'No hay temporada en curso.', lineup: 'Alineación inválida: completa las cinco posiciones.', open: 'Aún quedan eventos por jugar.', done: 'El calendario ya está terminado.', gone: 'No hay carrera de manager.' } },
         since: 'Manager desde {{year}}',
         export: 'Exportar carrera de manager', import: 'Importar carrera de manager', restore: 'Recuperar copia de manager: {{nick}} · {{team}}',
         err: { nick: 'Necesitas un nick de manager.', team: 'Elige una organización válida.', name: 'Ya existe una organización con ese nombre.', region: 'Región no válida.', slot: 'Esta región no tiene plazas de Tier 3 para una organización nueva.', state: 'No se pudo crear la carrera.' },
@@ -18758,7 +18963,19 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         pickOne: 'Pick an organization to see its details.', confirm: 'Take control', back: 'Back',
         tier: 'Tier', roster: 'Roster', budget: 'Budget', budgetTotal: 'Max payroll', payroll: 'Current salaries',
         room: 'Room', objectives: 'Goals', powers: 'Responsibilities', resources: 'Resources', reputation: 'Reputation',
-        hubSub: 'Your organization. Management seasons arrive in upcoming tickets.',
+        hubSub: 'Your organization: play your circuit calendar, balance the books and meet the board goals.',
+        season: { title: 'Season', sub: 'The circuit calendar for your tier. Each event is played in a real bracket with your lineup and your match plan; prizes go into the cash.',
+          none: 'No season in progress.', start: 'Start season {{year}}', play: 'Play next event', close: 'Close season',
+          next: 'Next: {{name}} · week {{week}}', calendar: 'Calendar', week: 'Wk {{week}}',
+          st: { pending: 'Pending', played: 'Played', blocked: 'Blocked' },
+          result: '{{place}} of {{field}} · series {{w}}-{{l}} · prize {{prize}}', planOn: 'With your plan',
+          cash: 'Cash', arrears: 'Salary arrears: periods {{list}}', noArrears: 'Salaries up to date.',
+          last: '{{year}} summary', record: '{{titles}} titles · best place {{best}} · series {{w}}-{{l}} · prizes {{prizes}}',
+          rank: 'Ranking: {{from}} → {{to}}', balance: 'Cash: {{from}} → {{to}} (net {{net}})', tier: 'Tier {{from}} → {{to}}',
+          roll: 'Renewed {{renewed}} · released {{released}} · retired {{retired}} · recruited {{signed}}',
+          met: 'Met', missed: 'Missed', history: 'History', hist: '{{year}} · #{{rank}} · T{{tier}} · {{titles}} titles · net {{net}}',
+          started: 'Season {{year}} started.', played: '{{name}}: place {{place}}.', closed: 'Season {{year}} closed.',
+          why: { season: 'No season in progress.', lineup: 'Invalid lineup: fill all five positions.', open: 'There are events left to play.', done: 'The calendar is already finished.', gone: 'No manager career.' } },
         since: 'Manager since {{year}}',
         export: 'Export manager career', import: 'Import manager career', restore: 'Restore manager backup: {{nick}} · {{team}}',
         err: { nick: 'You need a manager nick.', team: 'Pick a valid organization.', name: 'An organization with that name already exists.', region: 'Invalid region.', slot: 'This region has no Tier 3 slot for a new organization.', state: 'Could not create the career.' },
@@ -18996,6 +19213,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     DCS.engine.manager.ensureFinance(s);   /* MGR-03: carreras anteriores sin caja */
     if (s.mgrCareer.matchPlan === undefined) s.mgrCareer.matchPlan = null;   /* MGR-04 */
     if (s.mgrCareer.lastPrep === undefined) s.mgrCareer.lastPrep = null;
+    if (s.mgrCareer.season === undefined) s.mgrCareer.season = null;   /* MGR-05 */
+    if (!Array.isArray(s.mgrCareer.history)) s.mgrCareer.history = [];
     return { state: s };
   }
   function loadManager() {
@@ -20246,7 +20465,12 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         pools[r] = DCS.engine.heroes.poolForPosition(r).map(function (h) { return { id: h.id, name: h.localized_name || h.name }; });
       });
       return { plan: plan, opts: M.PLAN_OPTS, opps: opps, pools: pools, oppId: opp, report: M.prepReport(s, opp), lastPrep: s.mgrCareer.lastPrep || null };
-    }
+    },
+    /* MGR-05: bucle de temporada */
+    startSeason: function () { return mgrAct(function (s) { return DCS.engine.manager.startSeason(s); }); },
+    playNext: function () { return mgrAct(function (s) { return DCS.engine.manager.playNext(s); }); },
+    closeSeason: function () { return mgrAct(function (s) { return DCS.engine.manager.closeSeason(s); }); },
+    seasonView: function () { return game.manager.state ? DCS.engine.manager.seasonView(game.manager.state) : null; }
   };
   /* MGR-02: operación atómica sobre la carrera de manager; si lanza, se
      restaura el estado previo y no se guarda. Validan antes de mutar. */
@@ -22222,6 +22446,59 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     return c.card({ title: t('mgr.plan.title'), body: body, className: 'mgr-plan' });
   }
 
+  /* MGR-05: temporada del manager (calendario, resultados, caja y resumen del cierre) */
+  function mgrSeasonCard(v, f) {
+    var s = v.season, body = '<p class="muted">' + c.esc(t('mgr.season.sub')) + '</p>';
+    var grid = function (html) { return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0 12px">' + html + '</div>'; };
+    var kv = function (k, val, cls) { return '<div class="kv"><span>' + c.esc(k) + '</span><span' + (cls ? ' class="' + cls + '"' : '') + '>' + val + '</span></div>'; };
+    var styleT = function (x) { return t('mgr.plan.style.' + x); };
+    var evP = function (e) { var q = Object.assign({}, e.p); ['style', 'ours'].forEach(function (k) { if (q[k]) q[k] = styleT(q[k]); }); return q; };
+    var ops = [];
+    if (!s) {
+      body += '<p class="empty">' + c.esc(t('mgr.season.none')) + '</p>';
+      ops.push(c.btn(c.esc(t('mgr.season.start', { year: v.year })), 'mgr-season-start', { variant: 'primary' }));
+    } else {
+      var byI = {};
+      s.results.forEach(function (r) { byI[r.i] = r; });
+      body += grid(kv(t('mgr.season.cash'), fmt.money(f.balance), f.balance >= 0 ? 'good' : 'bad') +
+        kv(t('mgr.fin.due', { n: f.paid, max: f.periods }), fmt.money(f.due))) +
+        '<p class="' + (s.arrears.length ? 'bad' : 'muted') + '">' + c.esc(s.arrears.length ? t('mgr.season.arrears', { list: s.arrears.join(', ') }) : t('mgr.season.noArrears')) + '</p>' +
+        '<h4>' + c.esc(t('mgr.season.calendar')) + '</h4><ol class="mgr-roster" aria-label="' + c.esc(t('mgr.season.calendar')) + '">' + s.plan.map(function (e, k) {
+          var r = byI[k], st = r ? (r.skipped ? 'blocked' : 'played') : (s.blocked[e.gid] ? 'blocked' : 'pending');
+          var line = '<li><span class="muted">' + c.esc(t('mgr.season.week', { week: e.week })) + '</span> ' + c.esc(e.name) +
+            ' · <span class="' + (st === 'played' ? 'good' : (st === 'blocked' ? 'bad' : 'muted')) + '">' + c.esc(t('mgr.season.st.' + st)) + '</span>';
+          if (r && !r.skipped) {
+            line += '<br><span>' + c.esc(t('mgr.season.result', { place: r.placement, field: r.field, w: r.w, l: r.l, prize: fmt.money(r.prize) })) + '</span>';
+            if (r.trace) line += '<br><span class="muted">' + c.esc(t('mgr.season.planOn')) + ': ' + r.trace.events.map(function (x) { return c.esc(t(x.k, evP(x))); }).join(' ') + '</span>';
+          }
+          return line + '</li>';
+        }).join('') + '</ol>';
+      if (s.next) {
+        body += '<p>' + c.esc(t('mgr.season.next', { name: s.next.name, week: s.next.week })) + '</p>';
+        ops.push(c.btn(c.esc(t('mgr.season.play')), 'mgr-play-next', { variant: 'primary' }));
+      }
+      if (v.canClose) ops.push(c.btn(c.esc(t('mgr.season.close')), 'mgr-season-close', { variant: 'primary' }));
+    }
+    body += '<div class="mgr-ops">' + ops.join(' ') + '</div>';
+    var sm = v.last;
+    if (sm) {
+      var rec = sm.record, ro = sm.rollover;
+      body += '<h4>' + c.esc(t('mgr.season.last', { year: sm.year })) + '</h4>' +
+        '<p>' + c.esc(t('mgr.season.record', { titles: rec.titles, best: rec.best == null ? '—' : rec.best, w: rec.w, l: rec.l, prizes: fmt.money(rec.prizes) })) + '</p>' +
+        grid('<p>' + c.esc(t('mgr.season.rank', { from: sm.rankStart, to: sm.rankEnd })) + '</p>' +
+          '<p>' + c.esc(t('mgr.season.tier', { from: sm.tierFrom, to: sm.tierTo })) + '</p>' +
+          '<p class="' + (sm.balanceEnd >= 0 ? 'good' : 'bad') + '">' + c.esc(t('mgr.season.balance', { from: fmt.money(sm.balanceStart), to: fmt.money(sm.balanceEnd), net: fmt.money(sm.net) })) + '</p>') +
+        '<ul class="mgr-roster" aria-label="' + c.esc(t('mgr.objectives')) + '">' + sm.objectives.map(function (x) {
+          return '<li>' + c.esc(t(x.k)) + ' · <span class="' + (x.met ? 'good' : 'bad') + '">' + c.esc(t(x.met ? 'mgr.season.met' : 'mgr.season.missed')) + '</span></li>';
+        }).join('') + '</ul>' +
+        '<p class="muted">' + c.esc(t('mgr.season.roll', { renewed: ro.renewed.length, released: ro.released.length, retired: ro.retired.length, signed: ro.signed.length })) + '</p>' +
+        '<h4>' + c.esc(t('mgr.season.history')) + '</h4><ul class="mgr-roster">' + v.history.map(function (h) {
+          return '<li>' + c.esc(t('mgr.season.hist', { year: h.year, rank: h.rankEnd, tier: h.tierTo, titles: h.record.titles, net: fmt.money(h.net) })) + '</li>';
+        }).join('') + '</ul>';
+    }
+    return c.card({ title: t('mgr.season.title'), body: body, className: 'mgr-season' });
+  }
+
   S.mgrHub = function () {
     var ms = DCS.game.manager.state, o = DCS.game.manager.summary();
     var last = ms.mgrCareer.log[ms.mgrCareer.log.length - 1];
@@ -22233,7 +22510,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       '<h2>' + c.esc(ms.manager.nick) + ' · ' + c.esc(o.name) + '</h2>' +
       '<p class="muted">' + c.esc(t('mgr.since', { year: ms.mgrCareer.since })) + ' — ' + c.esc(t('mgr.hubSub')) + '</p>' +
       (last ? '<p>' + c.esc(t(last.k, mgrFmt(last.p))) + '</p>' : '') + '</header>' +
-      mgrOrgCard(o, true) + mgrFinanceCard(DCS.game.manager.finance()) + mgrSquadCard(DCS.game.manager.roster()) + mgrPlanCard(DCS.game.manager.planView((DCS.ui.app && DCS.ui.app.mgrPlanOpp) || null)) + mgrMarketCard((DCS.ui.app && DCS.ui.app.mgrMarketRole) || D.ROLE_LIST[0]) + mgrPowers() +
+      mgrOrgCard(o, true) + mgrSeasonCard(DCS.game.manager.seasonView(), DCS.game.manager.finance()) + mgrFinanceCard(DCS.game.manager.finance()) + mgrSquadCard(DCS.game.manager.roster()) + mgrPlanCard(DCS.game.manager.planView((DCS.ui.app && DCS.ui.app.mgrPlanOpp) || null)) + mgrMarketCard((DCS.ui.app && DCS.ui.app.mgrMarketRole) || D.ROLE_LIST[0]) + mgrPowers() +
       '<div class="row">' + c.btn(c.esc(t('mgr.export')), 'mgr-export') + '</div></main></div>';
   };
 
@@ -27355,6 +27632,19 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         case 'mgr-pay': {
           var rp = DCS.game.manager.pay();
           app.toast(rp.ok ? DCS.t('mgr.done.paid', { q: rp.q }) : DCS.t('mgr.why.' + rp.reason));
+          app.render();
+          return;
+        }
+        /* MGR-05: bucle de temporada */
+        case 'mgr-season-start':
+        case 'mgr-play-next':
+        case 'mgr-season-close': {
+          var sy = DCS.game.manager.seasonView(), syear = sy ? sy.year : '';
+          var so = action === 'mgr-season-start' ? DCS.game.manager.startSeason()
+            : (action === 'mgr-play-next' ? DCS.game.manager.playNext() : DCS.game.manager.closeSeason());
+          if (!so.ok) app.toast(DCS.t('mgr.season.why.' + (so.reason || 'season')));
+          else app.toast(action === 'mgr-season-start' ? DCS.t('mgr.season.started', { year: syear })
+            : (action === 'mgr-play-next' ? DCS.t('mgr.season.played', { name: so.result.name, place: so.result.placement }) : DCS.t('mgr.season.closed', { year: so.summary.year })));
           app.render();
           return;
         }
