@@ -187,6 +187,26 @@ llega como mucho al 23 % de los ingresos.
 El dinero personal nunca toca la caja del club del modo manager (`mgrCareer.finance`).
 `node tools/econ-test.js`.
 
+**Legado y salón de la fama** (LEGACY-01, `DCS.engine.retirement`, pantalla Legado): cada
+temporada guarda ahora los atributos y la experiencia al cerrar el año (`attrsEnd`,
+`expEnd`). Así la evolución separa la **mecánica** (mech, pool, que dependen de las manos)
+de la **táctica** (sense, team, adapt, lead, de la cabeza) y de la **experiencia**, que
+nunca baja. Medición en 24 carreras completas: la mecánica llega a su pico a los 25,3 años
+de media y cae 29 puntos al retirarse; la táctica, a los 27,6 y cae 8.
+
+La retirada deja una **historia personalizada**, hecha solo de datos reales: debut, mejor
+época, gran título o mejor resultado, gran rival, héroe de firma, envejecimiento y
+despedida. También deja las mejores actuaciones, los héroes de firma, los récords
+personales, las rivalidades y un **mérito** transparente: la suma, con topes, de títulos
+de prestigio, TI, otros títulos, temporadas en Tier 1, mejor temporada, longevidad y
+reputación.
+
+**Salón de la fama:** entra quien tiene un mérito de 45 o más **y** es Superestrella,
+Leyenda o Candidato a GOAT. Se guarda aparte de la partida (`dcs.hof.v1`): empezar otra
+carrera no lo borra, cada carrera retirada aparece una sola vez y se ordena por mérito.
+No todos son leyendas: en 24 carreras normales no entra nadie, y con la firma forzada en
+Tier 1 entran 6 de 10. `node tools/hall-test.js`.
+
 **Plan de entrenamiento** (FIX-04, `DCS.engine.progression`): la rutina semanal del
 año (ranked, scrims, mecánica, repeticiones, héroes, rivales, colectivo, descanso) se
 elige entre temporadas y persiste. Seis planes; cada hora cuesta energía, rinde con

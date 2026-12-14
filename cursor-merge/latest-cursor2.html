@@ -17220,14 +17220,121 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     };
   }
 
+  /* ---------- LEGACY-01: méritos, salón de la fama e historia ----------
+     El mérito es una suma transparente con topes por apartado; entrar en el
+     salón exige mérito Y una categoría de élite. La mayoría no entra: el
+     legado sigue contando su historia igual. */
+  var HOF_MIN = 45, HOF_CATS = { 'Candidato a GOAT': 1, 'Leyenda de Dota': 1, 'Superestrella': 1 };
+  var MECH_GROUP = ['mech', 'pool'], TAC_GROUP = ['sense', 'team', 'adapt', 'lead'];
+  function merit(state) {
+    var p = state.player, c = state.career, bt = bigTitles(state).count;
+    var parts = {
+      bigTitles: Math.min(30, bt * 6),
+      ti: Math.min(30, (c.tiWon || 0) * 15) + Math.min(8, (c.tiPlayed || 0) * 2),
+      titles: Math.min(10, Math.max(0, (c.titles || 0) - bt)),
+      t1: Math.min(20, (p.tierYears[1] || 0) * 2),
+      peak: Math.min(15, Math.max(0, (c.bestRating || 0) - 70)),
+      longevity: Math.min(6, Math.max(0, (p.proYears || 0) - 8)),
+      fame: Math.min(9, Math.round(Math.max(0, (c.peakReputation || p.reputation || 0) - 60) * 0.3))
+    };
+    var total = 0;
+    Object.keys(parts).forEach(function (k) { total += parts[k]; });
+    return { parts: parts, total: Math.round(total) };
+  }
+  function hofVerdict(legacy, m) {
+    var missing = [];
+    if (m.total < HOF_MIN) missing.push({ k: 'merit', v: HOF_MIN - m.total });
+    if (!HOF_CATS[legacy.category]) missing.push({ k: 'category' });
+    return { inducted: !missing.length, min: HOF_MIN, missing: missing };
+  }
+  function groupAvg(a, keys) {
+    var n = 0, s = 0;
+    keys.forEach(function (k) { if (typeof a[k] === 'number') { s += a[k]; n++; } });
+    return n ? Math.round(s / n) : null;
+  }
+  /** evolución por bloques: mecánica (manos) frente a táctica (cabeza) y experiencia */
+  function evolution(state) {
+    var rows = (state.history || []).filter(function (h) { return h.attrsEnd; }).map(function (h) {
+      return { year: h.year, age: h.age, mech: groupAvg(h.attrsEnd, MECH_GROUP), tac: groupAvg(h.attrsEnd, TAC_GROUP), exp: h.expEnd || 0 };
+    });
+    if (!rows.length) return null;
+    var peak = function (k) { return rows.reduce(function (b, r) { return r[k] > b[k] ? r : b; }, rows[0]); };
+    var pm = peak('mech'), pt = peak('tac'), last = rows[rows.length - 1];
+    return {
+      rows: rows,
+      mechPeak: { age: pm.age, v: pm.mech }, tacPeak: { age: pt.age, v: pt.tac },
+      mechDrop: pm.mech - last.mech, tacDrop: pt.tac - last.tac, expEnd: last.exp
+    };
+  }
+  /** historia: lo que hace única esta carrera (todo sale del registro real) */
+  function story(state, legacy) {
+    var p = state.player, c = state.career, hist = state.history || [];
+    var played = hist.filter(function (h) { return h.acc && h.acc.maps > 0; });
+    var first = played[0] || null;
+    var tours = [];
+    hist.forEach(function (h) { (h.tournaments || []).forEach(function (t) { if (t.kind !== 'qualifier') tours.push(t); }); });
+    var Q = DCS.engine.performance && DCS.engine.performance.tournamentQuality;
+    var best = tours.slice().sort(function (a, b) { return (Q ? Q(b) - Q(a) : a.placement - b.placement) || (b.prestige || 0) - (a.prestige || 0); }).slice(0, 3)
+      .map(function (t) { return { year: t.year, name: t.name, team: t.teamName, placement: t.placement, result: t.result }; });
+    var H = DCS.engine.heroes;
+    var heroes = H && H.topThree ? H.topThree(state).map(function (x) { var h = H.get(x.heroId); return { name: h ? (h.localized_name || h.name) : String(x.heroId), maps: x.maps, winrate: Math.round((x.winrate || 0) * 100) }; }) : [];
+    var rivals = [], people = [];
+    if (DCS.engine.media && state.media) {
+      var v = DCS.engine.media.view(state);
+      rivals = (v.rivals || []).slice(0, 3).map(function (r) { return { name: r.name, w: r.w, l: r.l, finals: r.finals, elims: r.elims, level: r.level }; });
+      people = (v.people || []).slice(0, 2).map(function (x) { return { nick: x.nick, met: x.met, w: x.w, l: x.l }; });
+    }
+    /* récords personales */
+    var rec = { titlesSeason: null, mapsSeason: null };
+    hist.forEach(function (h) {
+      if (h.titles && (!rec.titlesSeason || h.titles > rec.titlesSeason.n)) rec.titlesSeason = { year: h.year, n: h.titles };
+      if (h.acc && h.acc.maps && (!rec.mapsSeason || h.acc.maps > rec.mapsSeason.n)) rec.mapsSeason = { year: h.year, n: h.acc.maps };
+    });
+    var t1Run = 0, run = 0;
+    hist.forEach(function (h) { run = h.tier === 1 ? run + 1 : 0; t1Run = Math.max(t1Run, run); });
+    var evo = evolution(state);
+    var bt = bigTitles(state);
+    /* párrafos con claves i18n y datos: el texto se pinta en el idioma activo */
+    var lines = [];
+    if (first) lines.push({ k: 'debut', v: { year: first.year, age: first.age, team: first.teamName } });
+    else lines.push({ k: 'neverPlayed', v: {} });
+    if (legacy.prime && played.length >= 2) lines.push({ k: 'prime', v: { from: legacy.prime.from, to: legacy.prime.to, avg: legacy.prime.avg } });
+    if (c.tiWon) lines.push({ k: c.tiWon === 1 ? 'ti1' : 'ti', v: { n: c.tiWon } });
+    else if (bt.count) lines.push({ k: 'bigTitle', v: { what: bt.list[0], n: bt.count } });
+    else if (c.titles) lines.push({ k: c.titles === 1 ? 'titles1' : 'titles', v: { n: c.titles } });
+    else if (best[0]) lines.push({ k: 'bestRun', v: { name: best[0].name, year: best[0].year, place: best[0].placement } });
+    if (rivals[0]) lines.push({ k: 'rival', v: { name: rivals[0].name, w: rivals[0].w, l: rivals[0].l } });
+    if (heroes[0]) lines.push({ k: 'hero', v: { name: heroes[0].name, maps: heroes[0].maps } });
+    if (evo && evo.rows.length >= 4) lines.push({ k: 'aging', v: { mechAge: evo.mechPeak.age, tacAge: evo.tacPeak.age, exp: evo.expEnd } });
+    lines.push({ k: legacy.reason === 'age' ? 'endAge' : 'endChoice', v: { age: legacy.retireAge, years: legacy.proYears, teams: legacy.teams } });
+    return { lines: lines, best: best, heroes: heroes, rivals: rivals, people: people, evolution: evo,
+      records: { titlesSeason: rec.titlesSeason, mapsSeason: rec.mapsSeason, t1Run: t1Run, peakMmr: p.peakMmr, bestRating: c.bestRating, bestSeason: c.bestSeason, peakOverall: p.peakOverall } };
+  }
+
   function retire(state, reason) {
     var p = state.player;
     p.status = 'retired';
     state.finished = true;
     state.legacy = computeLegacy(state, reason);
     DCS.engine.finance.attachLegacy(state, state.legacy);
+    /* LEGACY-01 */
+    var m = merit(state);
+    state.legacy.merit = m;
+    state.legacy.hof = hofVerdict(state.legacy, m);
+    state.legacy.story = story(state, state.legacy);
     state.pending = null;
     return state.legacy;
+  }
+  /** ficha para el salón de la fama (se guarda aparte de la partida) */
+  function hofEntry(state) {
+    var l = state.legacy, p = state.player, c = state.career;
+    if (!l || !l.merit) return null;
+    return {
+      id: String(state.seed) + '|' + p.nick + '|' + state.year, nick: p.nick, name: p.name, role: p.role,
+      from: (state.history[0] && state.history[0].year) || null, to: state.year, years: l.proYears,
+      category: l.category, merit: l.merit.total, inducted: !!(l.hof && l.hof.inducted),
+      titles: c.titles || 0, tiWon: c.tiWon || 0, bigTitles: l.bigTitles ? l.bigTitles.count : 0, bestRating: c.bestRating
+    };
   }
 
   DCS.engine = DCS.engine || {};
@@ -17237,8 +17344,73 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     retire: retire,
     computeLegacy: computeLegacy,
     findPrime: findPrime,
-    bigTitles: bigTitles
+    bigTitles: bigTitles,
+    /* LEGACY-01 */
+    HOF_MIN: HOF_MIN, HOF_CATS: HOF_CATS, MECH_GROUP: MECH_GROUP, TAC_GROUP: TAC_GROUP,
+    merit: merit, hofVerdict: hofVerdict, evolution: evolution, story: story, hofEntry: hofEntry
   };
+
+  if (DCS.i18n && DCS.i18n.catalogs) {
+    var LG2 = {
+      es: {
+        storyTitle: 'Tu historia',
+        line: {
+          debut: 'Debutaste en {{year}}, con {{age}} años, en {{team}}.', neverPlayed: 'Nunca llegaste a disputar un mapa oficial.',
+          prime: 'Tu mejor época fue de {{from}} a {{to}}, con una valoración media de {{avg}}.',
+          ti: 'Ganaste The International {{n}} veces: tu nombre está en la Égida.', ti1: 'Ganaste The International: tu nombre está en la Égida.',
+          bigTitle: 'Tu gran título: {{what}} ({{n}} de prestigio en total).',
+          titles: 'Levantaste {{n}} trofeos, aunque ninguno de los grandes.', titles1: 'Levantaste un trofeo, aunque no de los grandes.', bestRun: 'Tu mejor resultado fue {{name}} {{year}}: {{place}}.º puesto.',
+          rival: 'Tu gran rival fue {{name}}: {{w}}-{{l}} en series.', hero: 'Tu héroe de firma: {{name}}, en {{maps}} mapas.',
+          aging: 'Tus manos dieron lo mejor a los {{mechAge}} años; tu lectura del juego, a los {{tacAge}}. Te retiraste con {{exp}} de experiencia.',
+          endAge: 'Colgaste el ratón a los {{age}} años, tras {{years}} temporadas como profesional y {{teams}} equipos.',
+          endChoice: 'Decidiste parar a los {{age}} años, tras {{years}} temporadas como profesional y {{teams}} equipos.'
+        },
+        evoTitle: 'Evolución', evoSub: 'Mecánica (manos) frente a táctica (cabeza) y experiencia, temporada a temporada.',
+        evoPeaks: 'Pico mecánico a los {{mAge}} ({{mV}}) · pico táctico a los {{tAge}} ({{tV}}) · al retirarte: mecánica -{{mDrop}}, táctica -{{tDrop}} · experiencia {{exp}}',
+        evoRow: '{{year}} ({{age}} años) · mecánica {{mech}} · táctica {{tac}} · experiencia {{exp}}',
+        bestTitle: 'Mejores actuaciones', noBest: 'Sin torneos oficiales.', place: '{{n}}.º puesto',
+        heroes: 'Héroes de firma', heroLine: '{{name}} · {{maps}} mapas · {{wr}} % de victorias',
+        records: 'Récords personales', recTitles: '{{n}} títulos en una temporada ({{year}})', recMaps: '{{n}} mapas en una temporada ({{year}})', recT1: '{{n}} temporadas seguidas en Tier 1',
+        rivalsTitle: 'Rivalidades', rivalLine: '{{name}} · {{w}}-{{l}} en series · {{finals}} finales · te eliminó {{elims}} veces', duelLine: '{{nick}} (excompañero) · {{met}} cruces, {{w}}-{{l}}',
+        hallTitle: 'Salón de la fama', meritTotal: 'Mérito {{v}} (mínimo {{min}})',
+        hallRule: 'Para entrar hace falta un mérito de {{min}} o más y ser Superestrella, Leyenda o Candidato a GOAT. La mayoría de carreras no entra.',
+        inducted: 'Entras en el salón de la fama (puesto {{rank}}).', notInducted: 'No entras en el salón de la fama.',
+        missing: { merit: 'Te faltaron {{v}} puntos de mérito.', category: 'Tu carrera no llegó a la élite (Superestrella o más).' },
+        merit: { bigTitles: 'títulos de prestigio', ti: 'The International', titles: 'otros títulos', t1: 'temporadas en Tier 1', peak: 'mejor temporada', longevity: 'longevidad', fame: 'reputación' },
+        hallList: 'Miembros: {{n}} de {{total}} carreras evaluadas', hallRow: 'mérito {{merit}} · {{titles}} títulos · {{ti}} TI · {{from}}–{{to}}',
+        hallEmpty: 'El salón está vacío: ninguna de tus {{total}} carreras evaluadas ha llegado tan lejos.'
+      },
+      en: {
+        storyTitle: 'Your story',
+        line: {
+          debut: 'You debuted in {{year}}, aged {{age}}, with {{team}}.', neverPlayed: 'You never played an official map.',
+          prime: 'Your best years were {{from}} to {{to}}, with an average rating of {{avg}}.',
+          ti: 'You won The International {{n}} times: your name is on the Aegis.', ti1: 'You won The International: your name is on the Aegis.',
+          bigTitle: 'Your big title: {{what}} ({{n}} prestige titles in total).',
+          titles: 'You lifted {{n}} trophies, though none of the big ones.', titles1: 'You lifted a trophy, though not one of the big ones.', bestRun: 'Your best result was {{name}} {{year}}: place {{place}}.',
+          rival: 'Your great rival was {{name}}: {{w}}-{{l}} in series.', hero: 'Your signature hero: {{name}}, over {{maps}} maps.',
+          aging: 'Your hands peaked at {{mechAge}}; your game reading, at {{tacAge}}. You retired with {{exp}} experience.',
+          endAge: 'You hung up the mouse at {{age}}, after {{years}} pro seasons and {{teams}} teams.',
+          endChoice: 'You chose to stop at {{age}}, after {{years}} pro seasons and {{teams}} teams.'
+        },
+        evoTitle: 'Evolution', evoSub: 'Mechanics (hands) versus tactics (head) and experience, season by season.',
+        evoPeaks: 'Mechanical peak at {{mAge}} ({{mV}}) · tactical peak at {{tAge}} ({{tV}}) · at retirement: mechanics -{{mDrop}}, tactics -{{tDrop}} · experience {{exp}}',
+        evoRow: '{{year}} (age {{age}}) · mechanics {{mech}} · tactics {{tac}} · experience {{exp}}',
+        bestTitle: 'Best performances', noBest: 'No official tournaments.', place: 'place {{n}}',
+        heroes: 'Signature heroes', heroLine: '{{name}} · {{maps}} maps · {{wr}} % wins',
+        records: 'Personal records', recTitles: '{{n}} titles in one season ({{year}})', recMaps: '{{n}} maps in one season ({{year}})', recT1: '{{n}} straight seasons in Tier 1',
+        rivalsTitle: 'Rivalries', rivalLine: '{{name}} · {{w}}-{{l}} in series · {{finals}} finals · knocked you out {{elims}} times', duelLine: '{{nick}} (former teammate) · {{met}} meetings, {{w}}-{{l}}',
+        hallTitle: 'Hall of fame', meritTotal: 'Merit {{v}} (minimum {{min}})',
+        hallRule: 'To get in you need {{min}} merit or more and to be a Superstar, Legend or GOAT candidate. Most careers do not make it.',
+        inducted: 'You enter the hall of fame (rank {{rank}}).', notInducted: 'You do not enter the hall of fame.',
+        missing: { merit: 'You were {{v}} merit points short.', category: 'Your career did not reach the elite (Superstar or higher).' },
+        merit: { bigTitles: 'prestige titles', ti: 'The International', titles: 'other titles', t1: 'Tier 1 seasons', peak: 'best season', longevity: 'longevity', fame: 'reputation' },
+        hallList: 'Members: {{n}} of {{total}} careers evaluated', hallRow: 'merit {{merit}} · {{titles}} titles · {{ti}} TI · {{from}}–{{to}}',
+        hallEmpty: 'The hall is empty: none of your {{total}} evaluated careers went that far.'
+      }
+    };
+    ['es', 'en'].forEach(function (code) { if (DCS.i18n.catalogs[code]) DCS.i18n.catalogs[code].lg2 = LG2[code]; });
+  }
 })(window.DCS = window.DCS || {});
 
 </script>
@@ -17944,6 +18116,9 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       },
       mmrEnd: p.mmr,
       overallEnd: p.overall,
+      /* LEGACY-01: atributos y experiencia al cerrar el año (evolución y envejecimiento) */
+      attrsEnd: Object.assign({}, p.attrs),
+      expEnd: Math.round(p.experience || 0),
       reputationEnd: Math.round(p.reputation),
       events: s.events.map(function (e) {
         return { title: e.title, text: e.text, outcome: e.outcome, chosen: e.chosen, tone: e.tone };
@@ -19373,6 +19548,30 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     catch (e) { return isQuota(e) ? 'quota' : 'write'; }
   }
 
+  /* LEGACY-01: salón de la fama, compartido por todas las carreras de este
+     navegador y separado de la partida (empezar otra no lo borra). Una ficha
+     por carrera retirada (id), como mucho HOF_MAX, ordenadas por mérito. */
+  var HOF_KEY = 'dcs.hof.v1', HOF_MAX = 60;
+  function hofList() {
+    var raw = lsGet(HOF_KEY);
+    if (!raw) return [];
+    try {
+      var list = JSON.parse(raw);
+      return Array.isArray(list) ? list.filter(function (e) { return e && e.id && typeof e.merit === 'number'; }) : [];
+    } catch (e) { return []; }
+  }
+  function hofAdd(entry) {
+    if (!entry || !entry.id) return { ok: false, reason: 'entry' };
+    var list = hofList();
+    if (list.some(function (e) { return e.id === entry.id; })) return { ok: true, dup: true, list: list };
+    list.push(entry);
+    list.sort(function (a, b) { return b.merit - a.merit || (a.id < b.id ? -1 : 1); });
+    if (list.length > HOF_MAX) list = list.slice(0, HOF_MAX);
+    if (silent) return { ok: true, list: list, unsaved: true };
+    var err = lsSet(HOF_KEY, JSON.stringify(list));
+    return err ? { ok: false, reason: err } : { ok: true, list: list };
+  }
+
   /** Forma mínima de una partida. strict = tras migrar. Devuelve el fallo o null. */
   function validate(s, strict) {
     if (!s || typeof s !== 'object' || Array.isArray(s)) return 'notObject';
@@ -19999,6 +20198,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     persistent: available,
     /** las herramientas de simulación masiva lo activan para no pisar la partida */
     setSilent: function (v) { silent = !!v; },
+    HOF_KEY: HOF_KEY, hofList: hofList, hofAdd: hofAdd,
     newState: newState,
     save: save,
     MGR_KEY: MGR_KEY,
@@ -20934,6 +21134,13 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       if (DCS.engine.media) DCS.engine.media.sync(game.state);
       /* ECON-01: ofertas comerciales del año y cierre de acuerdos (idempotente) */
       if (DCS.engine.finance && DCS.engine.finance.commercialSync) DCS.engine.finance.commercialSync(game.state);
+      /* LEGACY-01: la carrera retirada entra (o no) en el salón de la fama, una vez */
+      var lg = game.state.finished && game.state.legacy;
+      if (lg && lg.hof && !lg.hof.recorded && DCS.store.hofAdd) {
+        var he = DCS.engine.retirement.hofEntry(game.state);
+        var hr = he && DCS.store.hofAdd(he);
+        if (hr && hr.ok) lg.hof.recorded = true;
+      }
       DCS.store.save(game.state);
       /* FIX-01: avisa una vez cada vez que el guardado pasa a fallar.
          'blocked' ya lo explica la portada (solo vive en la pestaña). */
@@ -21145,6 +21352,17 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     mediaView: function () {
       return game.state && DCS.engine.media ? DCS.engine.media.view(game.state) : null;
     },
+    /** LEGACY-01: salón de la fama (todas las carreras retiradas en este navegador) */
+    hallOfFame: function () {
+      var list = DCS.store.hofList ? DCS.store.hofList() : [];
+      var s = game.state, mine = s && s.finished && s.legacy ? DCS.engine.retirement.hofEntry(s) : null;
+      var inducted = list.filter(function (e) { return e.inducted; });
+      return {
+        inducted: inducted, evaluated: list.length, mineId: mine ? mine.id : null,
+        rank: mine ? inducted.map(function (e) { return e.id; }).indexOf(mine.id) + 1 : 0
+      };
+    },
+
     /** ECON-01: patrocinio, actividades comerciales e historial de la caja personal */
     commercialView: function () {
       if (!game.state || !game.state.player) return null;
@@ -27890,6 +28108,71 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   /* ---------------------------------------------------------
      LEGADO
      --------------------------------------------------------- */
+  /* LEGACY-01: historia personal, evolución, héroes, mejores actuaciones,
+     rivalidades y salón de la fama (lectura de state.legacy y de DCS.game) */
+  function legacyStoryCards(l, hall) {
+    var st = l && l.story;
+    if (!st) return '';
+    var li = function (s) { return '<li>' + s + '</li>'; };
+    var out = c.card({
+      title: t('lg2.storyTitle'),
+      body: st.lines.map(function (x) { return '<p>' + c.esc(t('lg2.line.' + x.k, x.v)) + '</p>'; }).join('')
+    });
+    var evo = st.evolution;
+    if (evo) {
+      var step = Math.max(1, Math.ceil(evo.rows.length / 8));
+      var rows = evo.rows.filter(function (r, i) { return i % step === 0 || i === evo.rows.length - 1; });
+      out += c.card({
+        title: t('lg2.evoTitle'),
+        subtitle: t('lg2.evoSub'),
+        body: '<p class="small">' + c.esc(t('lg2.evoPeaks', { mAge: evo.mechPeak.age, mV: evo.mechPeak.v, tAge: evo.tacPeak.age, tV: evo.tacPeak.v, mDrop: evo.mechDrop, tDrop: evo.tacDrop, exp: evo.expEnd })) + '</p>' +
+          '<ul class="lines">' + rows.map(function (r) {
+            return li(c.esc(t('lg2.evoRow', { year: r.year, age: r.age, mech: r.mech, tac: r.tac, exp: r.exp })));
+          }).join('') + '</ul>'
+      });
+    }
+    var rec = st.records || {};
+    var recLines = [];
+    if (rec.titlesSeason) recLines.push(t('lg2.recTitles', { n: rec.titlesSeason.n, year: rec.titlesSeason.year }));
+    if (rec.mapsSeason) recLines.push(t('lg2.recMaps', { n: rec.mapsSeason.n, year: rec.mapsSeason.year }));
+    if (rec.t1Run) recLines.push(t('lg2.recT1', { n: rec.t1Run }));
+    out += c.card({
+      title: t('lg2.bestTitle'),
+      body: (st.best.length ? '<ul class="lines" style="overflow-wrap:anywhere">' + st.best.map(function (b) {
+        return li('<b>' + c.esc(String(b.year)) + '</b> · ' + c.esc(b.name) + ' · ' + c.esc(t('lg2.place', { n: b.placement })) + (b.team ? ' <span class="small muted">(' + c.esc(b.team) + ')</span>' : ''));
+      }).join('') + '</ul>' : '<p class="small muted">' + c.esc(t('lg2.noBest')) + '</p>') +
+        (st.heroes.length ? '<h3 class="mt">' + c.esc(t('lg2.heroes')) + '</h3><ul class="lines">' + st.heroes.map(function (h) {
+          return li(c.esc(t('lg2.heroLine', { name: h.name, maps: h.maps, wr: h.winrate })));
+        }).join('') + '</ul>' : '') +
+        (recLines.length ? '<h3 class="mt">' + c.esc(t('lg2.records')) + '</h3><ul class="lines">' + recLines.map(function (r) { return li(c.esc(r)); }).join('') + '</ul>' : '')
+    });
+    if (st.rivals.length || st.people.length) {
+      out += c.card({
+        title: t('lg2.rivalsTitle'),
+        body: '<ul class="lines" style="overflow-wrap:anywhere">' +
+          st.rivals.map(function (r) { return li(c.esc(t('lg2.rivalLine', { name: r.name, w: r.w, l: r.l, finals: r.finals, elims: r.elims }))); }).join('') +
+          st.people.map(function (x) { return li(c.esc(t('lg2.duelLine', { nick: x.nick, met: x.met, w: x.w, l: x.l }))); }).join('') + '</ul>'
+      });
+    }
+    var m = l.merit || { parts: {}, total: 0 }, hv = l.hof || { inducted: false, missing: [], min: 0 };
+    var parts = Object.keys(m.parts).filter(function (k) { return m.parts[k]; }).map(function (k) { return t('lg2.merit.' + k) + ' ' + m.parts[k]; }).join(' · ');
+    var verdict = hv.inducted ? t('lg2.inducted', { rank: hall && hall.rank ? hall.rank : '—' })
+      : t('lg2.notInducted') + ' ' + hv.missing.map(function (x) { return t('lg2.missing.' + x.k, { v: x.v }); }).join(' ');
+    var list = hall && hall.inducted.length
+      ? '<h3 class="mt">' + c.esc(t('lg2.hallList', { n: hall.inducted.length, total: hall.evaluated })) + '</h3><ol class="lines" style="overflow-wrap:anywhere">' + hall.inducted.slice(0, 10).map(function (e) {
+        var me = hall.mineId === e.id;
+        return '<li>' + (me ? '<b>' : '') + c.esc(e.nick) + ' · ' + c.esc(e.category) + ' · ' + c.esc(t('lg2.hallRow', { merit: e.merit, titles: e.titles, ti: e.tiWon, from: e.from || '—', to: e.to })) + (me ? '</b>' : '') + '</li>';
+      }).join('') + '</ol>'
+      : '<p class="small muted mt">' + c.esc(t('lg2.hallEmpty', { total: hall ? hall.evaluated : 0 })) + '</p>';
+    out += c.card({
+      title: t('lg2.hallTitle'),
+      subtitle: t('lg2.meritTotal', { v: m.total, min: hv.min }),
+      body: '<p><b>' + c.esc(verdict) + '</b></p><p class="small muted">' + c.esc(t('lg2.hallRule', { min: hv.min })) + '</p>' +
+        (parts ? '<p class="small">' + c.esc(parts) + '</p>' : '') + list
+    });
+    return out;
+  }
+
   S.legacy = function (state, achFilter, achSort, achOpen) {
     var l = state.legacy;
     var p = state.player;
@@ -28000,6 +28283,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
           '<div class="kv"><span>' + t('cp.mainSeasons') + '</span><span>' + l.mainTeam.seasons + '</span></div>' : ''),
       delay: 180
     });
+
+    html += legacyStoryCards(l, DCS.game.hallOfFame());
 
     html += legacyAchievementsSection(state, legacyAchievements(state), achFilter, achSort, achOpen);
 
