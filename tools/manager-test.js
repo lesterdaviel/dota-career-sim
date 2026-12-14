@@ -484,5 +484,100 @@ let mgrJson;
   ok(app.root.innerHTML.indexOf(DCS.i18n.t('mgr.fin.pay', { q: 2, max: 4, amount: '' }).split('·')[0].trim()) >= 0, 'M12: no ofrece el periodo siguiente');
 }
 
+/* M13 (MGR-04) · preparación de partido: plan táctico, contra-plan rival, picks/bans pedidos y serie rápida con traza */
+{
+  Object.keys(mem).forEach(k => delete mem[k]);
+  const Dr = DCS.engine.draft, Dec = DCS.engine.decisions, W = DCS.engine.world, MT = DCS.engine.match, H = DCS.engine.heroes;
+  G.start({ seed: 'MGR-13P', name: 'P', nick: 'jug', nationality: 'España', region: 'weu', role: 'mid', archetype: 'mechanical' });
+  const pj = mem[S.KEY];
+  G.manager.newDraft('MGR-13');
+  ok(G.manager.start({ teamId: G.manager.orgs('weu')[0].id }, who).ok, 'M13: sin carrera');
+  const st = () => G.manager.state, team = () => M.teamOf(st());
+  const opps = st().world.teams.filter(t => t.id !== team().id), opp = opps[0];
+  const cur0 = st().cursor, J = x => JSON.stringify(x);
+  const both = k => ['es', 'en'].every(l => { DCS.i18n.setLang(l, { render: false }); const v = DCS.i18n.t(k); return v && v !== k; });
+  /* A1 · estrategias distintas → resultado/traza distintos y explicados; la misma → idéntico */
+  const pA = { aggression: 'early', scaling: 'gamble', mapControl: 'press' }, pB = { aggression: 'late', scaling: 'secure', mapControl: 'safe' };
+  const rA = M.simulatePlannedSeries(st(), opp.id, pA, { tag: 'a1' }), rB = M.simulatePlannedSeries(st(), opp.id, pB, { tag: 'a1' });
+  ok(rA.ok && rB.ok && J(rA) !== J(rB), 'A1: dos estrategias dan lo mismo');
+  [rA, rB].forEach(r => ok(r.trace.events.length > 0 && r.trace.events.every(e => both(e.k)), 'A1: traza vacía o sin traducir ' + J(r.trace.events)));
+  ok(J(M.simulatePlannedSeries(st(), opp.id, pA, { tag: 'a1' })) === J(rA), 'A1: misma estrategia, resultado distinto');
+  /* A2 · tope DEC_CAP con plan extremo en 200 semillas; plan vacío = serie neutral con el mismo Rng */
+  let maxDp = 0;
+  for (let i = 0; i < 200; i++) {
+    const s2 = JSON.parse(J(st())); s2.seed = 'A2-' + i;
+    const r = M.simulatePlannedSeries(s2, opps[i % opps.length].id, { aggression: i % 2 ? 'early' : 'late', scaling: 'gamble', mapControl: 'press' }, { tag: 'x' + i, format: 'bo1' });
+    ok(r.ok && r.trace.mods, 'A2: plan extremo sin mods');
+    maxDp = Math.max(maxDp, Math.abs(r.trace.mods.dp));
+    ok(Math.abs(r.trace.mods.dp) <= Dec.CAP && ['early', 'mid', 'late'].every(k => Math.abs(r.trace.mods.phase[k]) <= Dec.PHASE_CAP), 'A2: mods fuera de tope');
+  }
+  const r0 = M.simulatePlannedSeries(st(), opp.id, {}, { tag: 'a2' });
+  ok(r0.ok && r0.trace.mods === null && r0.trace.events.length === 0 && r0.trace.rivalPlan === null, 'A2: plan vacío con mods o eventos');
+  const x = { seed: st().seed, year: st().year }, lv = t => W.lineupStrength(t.roster.map(m => m.rating), t);
+  const us = W.teamSide(x, team()), them = W.teamSide(x, opp);
+  us.draft = Dr.drafterProfile(x, team()); them.draft = Dr.drafterProfile(x, opp);
+  const base = MT.simulateTeamSeries(new DCS.rng.Rng(String(st().seed) + '|MGR04|a2', 0), { teamLevel: lv(team()), oppLevel: lv(opp), format: 'bo3', us, them, draftCtx: { seed: x.seed, year: x.year, full: true } });
+  ok(base.won === r0.won && base.mapsWon === r0.mapsWon && base.mapsLost === r0.mapsLost &&
+    base.maps.every((m, i) => m.win === r0.maps[i].win && Math.round(m.pWin * 1000) / 1000 === r0.maps[i].pWin && J(m.draft.us.picks.map(q => q.heroId)) === J(r0.maps[i].draft.us.picks.map(q => q.heroId))), 'A2: plan vacío distinto de la ruta sin plan');
+  /* A3 · contra-plan determinista, según el perfil del rival y en respuesta al plan */
+  const cps = opps.map(o => ({ o, e: M.counterPlan(st(), o, pA), l: M.counterPlan(st(), o, pB) }));
+  ok(cps.every(c => J(c.e) === J(M.counterPlan(st(), c.o, pA))), 'A3: contra-plan no determinista');
+  const hi = cps.find(c => c.e.read === 'counter'), lo = cps.find(c => c.e.read === 'identity');
+  ok(hi && lo, 'A3: no hay rivales de lectura alta y baja');
+  ok(hi.e.aggression !== hi.l.aggression && hi.e.aggression === 'balanced' && hi.l.aggression === 'early', 'A3: el rival que lee no responde al plan');
+  ok(lo.e.aggression === lo.l.aggression && lo.e.aggression === Dec.rivalStyle(lo.o.id, st().year), 'A3: el rival que no lee cambia con el plan');
+  ok(cps.every(c => (c.e.read === 'counter') === (c.e.strat >= c.e.bar)), 'A3: lectura incoherente con el perfil');
+  /* A4 · plan ilegal: rechazo con motivo y sin mutar */
+  const carry = H.poolForPosition('carry').map(h => h.id), mid = H.poolForPosition('mid').map(h => h.id).filter(id => carry.indexOf(id) < 0);
+  const off = H.poolForPosition('pos5').map(h => h.id).find(id => carry.indexOf(id) < 0);
+  const deny = (fn, why, msg) => { const b = J(st()); const r = fn(); ok(!r.ok && r.reason === why, msg + ' → ' + J(r)); ok(J(st()) === b, msg + ' mutó el estado'); };
+  deny(() => M.setMatchPlan(st(), { picks: [{ pos: 'carry', heroId: carry[0] }, { pos: 'carry', heroId: carry[1] }] }), 'pos', 'A4: posición duplicada');
+  deny(() => M.setMatchPlan(st(), { picks: [{ pos: 'carry', heroId: off }] }), 'pool', 'A4: héroe fuera del pool');
+  deny(() => M.setMatchPlan(st(), { picks: [{ pos: 'carry', heroId: carry[0] }], bans: [carry[0]] }), 'banned', 'A4: pick baneado');
+  deny(() => M.setMatchPlan(st(), { aggression: 'yolo' }), 'option', 'A4: opción inválida');
+  deny(() => M.setMatchPlan(st(), { picks: new Array(6).fill({ pos: 'carry', heroId: carry[0] }) }), 'picks', 'A4: más de cinco picks');
+  deny(() => M.setMatchPlan(st(), { bans: [carry[0], carry[0]] }), 'bans', 'A4: ban repetido');
+  deny(() => M.setMatchPlan(st(), { oppId: 'no-existe' }), 'opp', 'A4: rival inexistente');
+  deny(() => M.simulatePlannedSeries(st(), 'no-existe', pA, {}), 'opp', 'A4: serie contra rival inexistente');
+  deny(() => M.simulatePlannedSeries(st(), team().id, pA, {}), 'opp', 'A4: serie contra uno mismo');
+  ok(M.setMatchPlan({ world: st().world, mgrCareer: null }, pA).reason === 'gone' && M.simulatePlannedSeries({ world: st().world }, opp.id, pA).reason === 'gone', 'A4: sin carrera de manager');
+  const legal = { aggression: 'early', scaling: 'auto', mapControl: 'rotate', picks: [{ pos: 'carry', heroId: carry[0] }, { pos: 'mid', heroId: mid[0] }], bans: [carry[1], mid[1]] };
+  let nMaps = 0, held = 0;
+  for (let i = 0; nMaps < 50; i++) {
+    const r = M.simulatePlannedSeries(st(), opps[i % opps.length].id, legal, { tag: 'a4-' + i });
+    ok(r.ok, 'A4: plan legal rechazado ' + J(r));
+    r.maps.forEach(m => {
+      const bans = m.draft.us.bans.concat(m.draft.them.bans);
+      ok(Dr.validateComp(m.draft.us.picks, bans, m.draft.them.picks) === null && Dr.validateComp(m.draft.them.picks, bans, m.draft.us.picks) === null, 'A4: draft ilegal ' + J(m.draft));
+      if (m.draft.us.picks.some(q => q.heroId === carry[0]) && bans.indexOf(mid[1]) >= 0) held++;
+      nMaps++;
+    });
+  }
+  ok(held > nMaps / 2, 'A4: los picks/bans pedidos casi nunca se respetan ' + held + '/' + nMaps);
+  /* A5 · persistencia: el plan y la última preparación sobreviven a recargar; carrera vieja revive y simula; cursor intacto */
+  ok(G.manager.setPlan(Object.assign({ oppId: opp.id }, legal)).ok, 'A5: no guarda el plan');
+  const sim = G.manager.simulatePlanned(opp.id);
+  ok(sim.ok && st().cursor === cur0, 'A5: la simulación movió el cursor o falló ' + J(sim));
+  const re = S.loadManager();
+  ok(re && J(re.mgrCareer.matchPlan) === J(st().mgrCareer.matchPlan) && J(re.mgrCareer.lastPrep) === J(st().mgrCareer.lastPrep) && re.mgrCareer.lastPrep.trace.events.length > 0, 'A5: plan o preparación no persisten');
+  const old = JSON.parse(mem[S.MGR_KEY]); delete old.mgrCareer.matchPlan; delete old.mgrCareer.lastPrep;
+  const ro = S.reviveManager(J(old)).state;
+  ok(ro && ro.mgrCareer.matchPlan === null && ro.mgrCareer.lastPrep === null && M.simulatePlannedSeries(ro, opp.id, ro.mgrCareer.matchPlan, { tag: 'old' }).ok, 'A5: carrera vieja no revive o no simula');
+  ok(M.prepReport(st(), opp.id).threats.length === 5 && M.prepReport(st(), team().id) === null, 'A5: informe del rival');
+  /* UI ES/EN y acción */
+  ['es', 'en'].forEach(lang => {
+    DCS.i18n.setLang(lang, { render: false });
+    const html = DCS.ui.screens.mgrHub();
+    ok(html.indexOf(DCS.i18n.t('mgr.plan.title')) >= 0 && html.indexOf('data-action="mgr-simplan"') >= 0 && /<select id="mp-agg"/.test(html), lang + ': sin tarjeta de preparación');
+    ok(!/mgr\.|attrs\.|undefined|NaN/.test(html.replace(/data-action="mgr-[a-z]+"/g, '')), lang + ': preparación sin traducir');
+  });
+  DCS.i18n.setLang('es', { render: false });
+  DCS.ui.app.view = 'mgr-hub';
+  DCS.ui.app.handle('mgr-simplan');
+  ok(DCS.ui.app.root.innerHTML.indexOf(DCS.i18n.t('mgr.plan.trace')) >= 0 && st().cursor === cur0, 'M13: simular desde la pantalla');
+  ok(mem[S.KEY] === pj, 'M13: la preparación tocó la carrera de jugador');
+  out.push('preparación: A/B distintos, |dp| máx ' + maxDp.toFixed(3) + ' ≤ ' + Dec.CAP + ', contra-plan ' + hi.o.id + '/' + lo.o.id + ', ' + nMaps + ' drafts legales (' + held + ' con lo pedido), cursor intacto');
+}
+
 console.log('OK: manager — borrador determinista, organizaciones con región, tier, plantilla, presupuesto y objetivos; control de una existente o de una ficticia pequeña sin romper el mundo; ' +
   'identidad y carrera fuera del mundo compartido; jugador y manager se crean y recargan sin interferencia; atribuciones; pantallas ES/EN y flujo: ' + out.join('; '));

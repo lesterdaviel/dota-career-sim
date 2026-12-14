@@ -11110,7 +11110,12 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         return Object.keys(slot.pool).map(Number).sort(function (a, c) { return slot.pool[c] - slot.pool[a] || a - c; });
       });
     });
+    /* MGR-04: bans/picks pedidos por el manager (ctx.lock, solo lado 0); sin lock, igual que antes */
+    var lock = ctx.lock || null;
     function banPhase(s, enemy, n) {
+      if (lock && s.side === 0) (lock.bans || []).forEach(function (id) {
+        if (n > 0 && !taken[id] && banned.indexOf(id) < 0) { banned.push(id); s.bans.push(id); n--; }
+      });
       for (var b = 0; b < n; b++) {
         var best = null, bv = -1e9;
         for (var j = 0; j < enemy.prof.lineup.length; j++) {
@@ -11133,7 +11138,10 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     /* picks alternos: cada turno, el par (posición, héroe) de más valor */
     for (var turn = 0; turn < 10; turn++) {
       var s = st[(turn + first) % 2], enemy = st[1 - s.side], best = null, bv = -1e9, tb = turnBase(s, enemy);
-      DRAFT_POS.forEach(function (pos) {
+      if (lock && s.side === 0) (lock.picks || []).forEach(function (q) {
+        if (!best && !taken[q.heroId] && banned.indexOf(q.heroId) < 0 && !s.picks.some(function (p) { return p.pos === q.pos; })) best = { pos: q.pos, heroId: q.heroId };
+      });
+      if (!best) DRAFT_POS.forEach(function (pos) {
         if (s.picks.some(function (p) { return p.pos === pos; })) return;
         cands(s, pos).forEach(function (id) {
           var v = value(s, pos, id, tb);
@@ -11658,7 +11666,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     return runSeries(ctx.format, function (momentum) {
       return simulateTeamMap(rng, {
         teamLevel: ctx.teamLevel, oppLevel: ctx.oppLevel,
-        momentum: momentum, prestige: ctx.prestige,
+        momentum: momentum, prestige: ctx.prestige, mods: ctx.mods,   /* MGR-04: opcional */
         us: ctx.us, them: ctx.them, draftCtx: ctx.draftCtx
       });
     });
@@ -18556,6 +18564,137 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     return state && state.mgrCareer ? DCS.engine.world.getTeam(state, state.mgrCareer.teamId) : null;
   }
 
+  /* ------------------------------------------------------------
+     MGR-04 · Preparación de partido. Identidad táctica → plan DEC de
+     GAMEPLAY-01/TAC-01 (draft/tempo/lane, resolveMods en modo manager, con
+     DEC_CAP/PHASE_CAP), dirección de draft con autoridad 1 y bans/picks
+     pedidos (DRAFT-01, ctx.lock) sobre la serie de CORE-05. Rng propio: el
+     cursor de la partida no se mueve. Todo 'auto' y sin picks/bans = la
+     serie neutral de siempre, sin mods.
+     ------------------------------------------------------------ */
+  var PLAN_OPTS = { aggression: ['auto', 'early', 'late'], scaling: ['auto', 'secure', 'gamble'], mapControl: ['auto', 'safe', 'press', 'rotate'] };
+  var BEATS = { early: 'balanced', late: 'early', balanced: 'late' };   /* ciclo COUNTER de CORE-05 */
+  function sCtx(state) { return { seed: state.seed, year: state.year }; }
+  /* plan normalizado o { reason }; no muta nada */
+  function checkPlan(state, plan) {
+    var team = teamOf(state), Dr = DCS.engine.draft;
+    if (!team) return { reason: 'gone' };
+    plan = plan || {};
+    var out = {};
+    for (var k in PLAN_OPTS) {
+      out[k] = plan[k] == null ? 'auto' : plan[k];
+      if (PLAN_OPTS[k].indexOf(out[k]) < 0) return { reason: 'option' };
+    }
+    var picks = plan.picks || [], bans = plan.bans || [];
+    if (!Array.isArray(picks) || picks.length > 5) return { reason: 'picks' };
+    if (!Array.isArray(bans) || bans.length > Dr.RULES.bans) return { reason: 'bans' };
+    var B = DCS.data.HERO_BY_ID, seen = {};
+    for (var b = 0; b < bans.length; b++) {
+      if (!B[bans[b]] || seen[bans[b]]) return { reason: 'bans' };
+      seen[bans[b]] = 1;
+    }
+    /* picks contra el pool de cada posición de la alineación actual */
+    var prof = Dr.drafterProfile(sCtx(state), team), pos = {}, ids = {};
+    for (var i = 0; i < picks.length; i++) {
+      var q = picks[i] || {}, slot = prof.lineup.filter(function (s) { return s.pos === q.pos; })[0];
+      if (!slot || pos[q.pos]) return { reason: 'pos' };
+      if (slot.pool[q.heroId] == null || ids[q.heroId]) return { reason: 'pool' };
+      if (bans.indexOf(q.heroId) >= 0) return { reason: 'banned' };
+      pos[q.pos] = ids[q.heroId] = 1;
+    }
+    var clean = picks.map(function (q) { return { pos: q.pos, heroId: q.heroId }; });
+    if (clean.length === 5 && Dr.validateComp(clean, bans, null)) return { reason: 'pool' };
+    out.picks = clean; out.bans = bans.slice();
+    if (plan.oppId != null) {
+      var o = DCS.engine.world.getTeam(state, plan.oppId);
+      if (!o || o.id === team.id) return { reason: 'opp' };
+      out.oppId = o.id;
+    }
+    return { plan: out };
+  }
+  function planOn(p) {
+    return !!p && (p.aggression !== 'auto' || p.scaling !== 'auto' || p.mapControl !== 'auto' || p.picks.length > 0 || p.bans.length > 0);
+  }
+  /** guardar el plan (validado; si falla, el estado queda igual) */
+  function setMatchPlan(state, plan) {
+    var r = checkPlan(state, plan);
+    if (r.reason) return { ok: false, reason: r.reason };
+    state.mgrCareer.matchPlan = r.plan;
+    return { ok: true, plan: r.plan };
+  }
+  /** IA rival: con lectura (strat) sobre su umbral contrarresta el estilo esperado del manager; sin ella, repite su identidad */
+  function counterPlan(state, opp, plan) {
+    var prof = DCS.engine.draft.drafterProfile(sCtx(state), opp), year = state.year;
+    var identity = DCS.engine.decisions.rivalStyle(opp.id, year), team = teamOf(state);
+    /* umbral 0,4..0,6 fijo por partida y rival (hash, sin tirar del rng) */
+    var h = (DCS.rng.hashString(String(state.seed) + '|MGR04|' + opp.id + '|' + year) >>> 0) % 1000 / 1000;
+    var bar = Math.round((0.4 + h * 0.2) * 100) / 100, reads = prof.strat >= bar;
+    var a = plan && plan.aggression;
+    var ours = a === 'early' || a === 'late' ? a : DCS.engine.decisions.rivalStyle(team ? team.id : '', year);
+    var style = reads ? BEATS[ours] : identity;
+    return { aggression: style, read: reads ? 'counter' : 'identity', strat: prof.strat, bar: bar, expect: ours,
+      event: { k: reads ? 'mgr.plan.ev.counter' : 'mgr.plan.ev.identity', p: { team: opp.name, style: style, ours: ours } } };
+  }
+  /** «preparar rival»: identidad, lectura, contra-plan previsto y sus héroes de más dominio */
+  function prepReport(state, oppId) {
+    var team = teamOf(state), opp = team && DCS.engine.world.getTeam(state, oppId);
+    if (!opp || opp.id === team.id) return null;
+    var H = DCS.engine.heroes, cp = counterPlan(state, opp, (state.mgrCareer.matchPlan) || {});
+    return { id: opp.id, name: opp.name, tier: opp.tier, identity: DCS.engine.decisions.rivalStyle(opp.id, state.year),
+      level: Math.round(DCS.engine.world.lineupStrength(opp.roster.map(function (m) { return m.rating; }), opp)),
+      strat: cp.strat, rival: { aggression: cp.aggression, read: cp.read },
+      threats: opp.roster.map(function (m) { var top = H.npcMastery(m)[0]; return { nick: m.nick, role: m.role, hero: top ? top.name : null }; }) };
+  }
+  /** serie rápida con el plan; no toca state.cursor. opts { format, tag, persist } */
+  function simulatePlannedSeries(state, oppId, plan, opts) {
+    opts = opts || {};
+    var team = teamOf(state);
+    if (!team) return { ok: false, reason: 'gone' };
+    if (!validLineup(team)) return { ok: false, reason: 'lineup' };
+    var opp = DCS.engine.world.getTeam(state, oppId);
+    if (!opp || opp.id === team.id) return { ok: false, reason: 'opp' };
+    var c = checkPlan(state, plan);
+    if (c.reason) return { ok: false, reason: c.reason };
+    var p = c.plan, on = planOn(p), W = DCS.engine.world, Dr = DCS.engine.draft, Dec = DCS.engine.decisions, x = sCtx(state);
+    var tag = String(opts.tag == null ? '' : opts.tag);
+    var lv = function (t) { return W.lineupStrength(t.roster.map(function (m) { return m.rating; }), t); };
+    var us = W.teamSide(x, team), them = W.teamSide(x, opp);
+    us.draft = Dr.drafterProfile(x, team); them.draft = Dr.drafterProfile(x, opp);
+    var draftCtx = { seed: state.seed, year: state.year, full: true }, events = [], rival = null, r = { mods: null, events: [] };
+    var ctx = { teamLevel: lv(team), oppLevel: lv(opp), format: opts.format || 'bo3', us: us, them: them, draftCtx: draftCtx };
+    if (on) {
+      rival = counterPlan(state, opp, p);
+      events.push(rival.event);
+      /* una sola autoridad de draft por lado: el manager y la IA rival */
+      if (p.aggression !== 'auto') { us.draft.direction = p.aggression; us.draft.authority = 1; }
+      them.draft.direction = rival.aggression; them.draft.authority = 1;
+      if (p.picks.length || p.bans.length) draftCtx.lock = { picks: p.picks, bans: p.bans };
+      var dec = { draft: p.aggression, tempo: p.scaling, lane: p.mapControl };
+      r = Dec.resolveMods({ teamLevel: ctx.teamLevel, oppLevel: ctx.oppLevel, maps: [] }, dec, rival.aggression,
+        new DCS.rng.Rng(String(state.seed) + '|MGR04|' + tag + '|DEC', 0),
+        { mode: 'manager', us: us, them: them, role: 'mid', attrs: { mech: us.mech, sense: us.sense }, comfort: 50 });
+      events = events.concat(r.events);
+      ctx.mods = r.mods;
+    }
+    var res = DCS.engine.match.simulateTeamSeries(new DCS.rng.Rng(String(state.seed) + '|MGR04|' + tag, 0), ctx);
+    var pk = function (s) { return { picks: s.picks.map(function (q) { return { pos: q.pos, heroId: q.heroId }; }), bans: s.bans.slice(), style: s.style }; };
+    var maps = res.maps.map(function (m) { return { win: m.win, pWin: Math.round(m.pWin * 1000) / 1000, draft: { us: pk(m.draft.us), them: pk(m.draft.them) } }; });
+    if (draftCtx.lock) {
+      var held = maps.filter(function (m) {
+        return p.picks.every(function (q) { return m.draft.us.picks.some(function (z) { return z.heroId === q.heroId; }); }) &&
+          p.bans.every(function (id) { return m.draft.us.bans.concat(m.draft.them.bans).indexOf(id) >= 0; });
+      }).length;
+      events.push({ k: 'mgr.plan.ev.locked', p: { n: held, maps: maps.length } });
+    }
+    var out = { ok: true, won: res.won, mapsWon: res.mapsWon, mapsLost: res.mapsLost, maps: maps,
+      trace: { events: events, mods: r.mods, rivalPlan: rival ? { aggression: rival.aggression, read: rival.read, strat: rival.strat, bar: rival.bar } : null } };
+    if (opts.persist) {
+      state.mgrCareer.lastPrep = JSON.parse(JSON.stringify({ oppId: opp.id, opp: opp.name, year: state.year, plan: p,
+        won: out.won, mapsWon: out.mapsWon, mapsLost: out.mapsLost, maps: maps.map(function (m) { return { win: m.win, pWin: m.pWin, styles: [m.draft.us.style, m.draft.them.style] }; }), trace: out.trace }));
+    }
+    return out;
+  }
+
   DCS.engine.manager = {
     POWERS: POWERS, POWER_LIST: POWER_LIST, can: can,
     budgetOf: budgetOf, objectivesOf: objectivesOf, controllable: controllable,
@@ -18563,7 +18702,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     BENCH_MAX: BENCH_MAX, validLineup: validLineup, rosterView: rosterView, marketFor: marketFor,
     signReason: signReason, signFreeAgent: signFreeAgent, substitute: substitute, release: release,
     PERIODS: PERIODS, ensureFinance: ensureFinance, financeOk: financeOk, financeView: financeView,
-    offerFor: offerFor, payPeriod: payPeriod, collectPrize: collectPrize
+    offerFor: offerFor, payPeriod: payPeriod, collectPrize: collectPrize,
+    PLAN_OPTS: PLAN_OPTS, setMatchPlan: setMatchPlan, counterPlan: counterPlan, prepReport: prepReport, simulatePlannedSeries: simulatePlannedSeries
   };
 
   if (DCS.i18n && DCS.i18n.catalogs) {
@@ -18596,7 +18736,17 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
           balance: 'Saldo', opening: 'Fondos iniciales', payroll: 'Nómina anual', due: 'Pendiente esta temporada ({{n}}/{{max}} periodos pagados)',
           future: 'Compromisos de próximas temporadas', income: 'Ingresos (premios)', expenses: 'Gastos (salarios)', net: 'Balance', recent: 'Movimientos',
           txEmpty: 'Sin movimientos todavía.', tx: { salary: 'Salarios {{label}}', prize: 'Premio · {{label}}' },
-          pay: 'Pagar salarios · periodo {{q}}/{{max}} · {{amount}}', seasonPaid: 'Temporada pagada.' }
+          pay: 'Pagar salarios · periodo {{q}}/{{max}} · {{amount}}', seasonPaid: 'Temporada pagada.' },
+        plan: { title: 'Preparación de partido', sub: 'Estudia al rival, fija la identidad táctica y orienta el draft. La serie usa la alineación actual; tus órdenes mueven probabilidades, no las mecánicas de los héroes.',
+          opp: 'Rival', aggression: 'Agresión', scaling: 'Escalado', mapControl: 'Control de mapa', pick: 'Pick pedido · {{pos}}', ban: 'Ban pedido {{n}}', none: '—',
+          opt: { auto: 'Automático', early: 'Temprana', late: 'Tardía', secure: 'Cerrar la ventaja', gamble: 'Arriesgar en el late', safe: 'Segura', press: 'Presionar', rotate: 'Rotar' },
+          style: { early: 'juego temprano', late: 'juego tardío', balanced: 'juego equilibrado' },
+          sim: 'Simular serie', scout: 'Informe del rival', identity: 'Identidad: {{style}} · lectura {{strat}} · nivel {{level}}',
+          willCounter: 'Lee los planes: responderá a tu estilo con {{style}}.', willRepeat: 'No lee los planes: jugará su identidad ({{style}}).', threat: '{{nick}} ({{role}}): {{hero}}',
+          result: '{{res}} {{w}}–{{l}} contra {{team}}', win: 'Victoria', loss: 'Derrota', draw: 'Empate',
+          map: 'Mapa {{n}}: {{res}} · {{us}} contra {{them}} · {{p}} % previo', total: 'Efecto total de tus órdenes: {{pp}} pp por mapa', trace: 'Por qué',
+          ev: { counter: '{{team}} lee tu estilo ({{ours}}) y responde con {{style}}.', identity: '{{team}} no lee tu plan: juega su identidad ({{style}}).', locked: 'Picks y bans pedidos respetados en {{n}} de {{maps}} mapas.' },
+          why: { gone: 'No hay carrera de manager.', option: 'Opción no válida.', picks: 'Como mucho cinco picks.', bans: 'Como mucho tres bans, sin repetir.', pos: 'Posición repetida o inexistente.', pool: 'Ese héroe no está en el pool de la posición.', banned: 'No puedes pedir un héroe que vetas.', opp: 'Elige un rival válido.', lineup: 'Alineación inválida.' } }
       },
       en: {
         mode: 'Manager mode', proto: 'Prototype', start: 'Manager career', cont: 'Continue as manager',
@@ -18626,7 +18776,17 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
           balance: 'Balance', opening: 'Starting funds', payroll: 'Annual payroll', due: 'Due this season ({{n}}/{{max}} periods paid)',
           future: 'Commitments for future seasons', income: 'Income (prizes)', expenses: 'Expenses (salaries)', net: 'Net', recent: 'Transactions',
           txEmpty: 'No transactions yet.', tx: { salary: 'Salaries {{label}}', prize: 'Prize · {{label}}' },
-          pay: 'Pay salaries · period {{q}}/{{max}} · {{amount}}', seasonPaid: 'Season paid.' }
+          pay: 'Pay salaries · period {{q}}/{{max}} · {{amount}}', seasonPaid: 'Season paid.' },
+        plan: { title: 'Match preparation', sub: 'Study the rival, set the tactical identity and steer the draft. The series uses the current lineup; your orders shift probabilities, not hero mechanics.',
+          opp: 'Rival', aggression: 'Aggression', scaling: 'Scaling', mapControl: 'Map control', pick: 'Requested pick · {{pos}}', ban: 'Requested ban {{n}}', none: '—',
+          opt: { auto: 'Automatic', early: 'Early', late: 'Late', secure: 'Close out the lead', gamble: 'Gamble in the late game', safe: 'Safe', press: 'Press', rotate: 'Rotate' },
+          style: { early: 'early game', late: 'late game', balanced: 'balanced game' },
+          sim: 'Simulate series', scout: 'Rival report', identity: 'Identity: {{style}} · read {{strat}} · level {{level}}',
+          willCounter: 'Reads plans: will answer your style with {{style}}.', willRepeat: 'Does not read plans: will play its identity ({{style}}).', threat: '{{nick}} ({{role}}): {{hero}}',
+          result: '{{res}} {{w}}–{{l}} against {{team}}', win: 'Win', loss: 'Loss', draw: 'Draw',
+          map: 'Map {{n}}: {{res}} · {{us}} vs {{them}} · {{p}}% before', total: 'Total effect of your orders: {{pp}} pp per map', trace: 'Why',
+          ev: { counter: '{{team}} reads your style ({{ours}}) and answers with {{style}}.', identity: '{{team}} does not read your plan: plays its identity ({{style}}).', locked: 'Requested picks and bans kept in {{n}} of {{maps}} maps.' },
+          why: { gone: 'No manager career.', option: 'Invalid option.', picks: 'Five picks at most.', bans: 'Three bans at most, no repeats.', pos: 'Repeated or unknown position.', pool: 'That hero is not in the position pool.', banned: 'You cannot request a hero you ban.', opp: 'Pick a valid rival.', lineup: 'Invalid lineup.' } }
       }
     };
     ['es', 'en'].forEach(function (code) {
@@ -18834,6 +18994,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     if (!Array.isArray(s.mgrCareer.log)) s.mgrCareer.log = [];   /* idempotente */
     DCS.engine.world.seedFreeAgents(s);   /* MGR-02: carreras de MGR-01 sin mercado inicial */
     DCS.engine.manager.ensureFinance(s);   /* MGR-03: carreras anteriores sin caja */
+    if (s.mgrCareer.matchPlan === undefined) s.mgrCareer.matchPlan = null;   /* MGR-04 */
+    if (s.mgrCareer.lastPrep === undefined) s.mgrCareer.lastPrep = null;
     return { state: s };
   }
   function loadManager() {
@@ -20063,7 +20225,28 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     substitute: function (id) { return mgrAct(function (s) { return DCS.engine.manager.substitute(s, id); }); },
     release: function (id) { return mgrAct(function (s) { return DCS.engine.manager.release(s, id); }); },
     finance: function () { return game.manager.state ? DCS.engine.manager.financeView(game.manager.state) : null; },
-    pay: function () { return mgrAct(function (s) { return DCS.engine.manager.payPeriod(s); }); }
+    pay: function () { return mgrAct(function (s) { return DCS.engine.manager.payPeriod(s); }); },
+    /* MGR-04: preparación de partido */
+    setPlan: function (plan) { return mgrAct(function (s) { return DCS.engine.manager.setMatchPlan(s, plan); }); },
+    simulatePlanned: function (oppId, opts) {
+      return mgrAct(function (s) {
+        return DCS.engine.manager.simulatePlannedSeries(s, oppId, s.mgrCareer.matchPlan, Object.assign({ tag: oppId + '|' + s.year, persist: true }, opts));
+      });
+    },
+    planView: function (oppId) {
+      var s = game.manager.state, M = DCS.engine.manager, me = M.teamOf(s);
+      if (!me) return null;
+      var plan = s.mgrCareer.matchPlan || null;
+      var opps = s.world.teams.filter(function (x) { return x.id !== me.id; })
+        .sort(function (a, b) { return a.tier - b.tier || b.quality - a.quality || (a.id < b.id ? -1 : 1); })
+        .map(function (x) { return { id: x.id, name: x.name, tier: x.tier }; });
+      var opp = oppId || (plan && plan.oppId) || (s.mgrCareer.lastPrep && s.mgrCareer.lastPrep.oppId) || (opps[0] && opps[0].id);
+      var pools = {};
+      DCS.data.ROLE_LIST.forEach(function (r) {
+        pools[r] = DCS.engine.heroes.poolForPosition(r).map(function (h) { return { id: h.id, name: h.localized_name || h.name }; });
+      });
+      return { plan: plan, opts: M.PLAN_OPTS, opps: opps, pools: pools, oppId: opp, report: M.prepReport(s, opp), lastPrep: s.mgrCareer.lastPrep || null };
+    }
   };
   /* MGR-02: operación atómica sobre la carrera de manager; si lanza, se
      restaura el estado previo y no se guarda. Validan antes de mutar. */
@@ -21985,6 +22168,60 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     return o;
   }
 
+  /* MGR-04: preparación de partido (rival, identidad táctica, picks/bans pedidos y serie rápida con traza) */
+  function mgrPlanCard(v) {
+    var p = v.plan || {};
+    var sel = function (id, label, opts, cur) {
+      return '<label class="field" for="' + id + '"><span>' + c.esc(label) + '</span><select id="' + id + '" style="min-width:0;max-width:100%">' + opts.map(function (o) {
+        return '<option value="' + c.esc(o[0]) + '"' + (String(o[0]) === String(cur == null ? '' : cur) ? ' selected' : '') + '>' + c.esc(o[1]) + '</option>';
+      }).join('') + '</select></label>';
+    };
+    var opt = function (k) { return v.opts[k].map(function (o) { return [o, t('mgr.plan.opt.' + o)]; }); };
+    var hn = function (h) { return [h.id, h.localized_name || h.name]; };
+    var byName = function (a, b) { return a[1] < b[1] ? -1 : (a[1] > b[1] ? 1 : 0); };
+    var none = [['', t('mgr.plan.none')]];
+    var grid = function (html) { return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:0 12px">' + html + '</div>'; };
+    var styleT = function (s) { return t('mgr.plan.style.' + s); };
+    var roleT = function (r) { return D.ROLES[r] ? D.ROLES[r].short : r; };
+    var evP = function (e) { var q = Object.assign({}, e.p); ['style', 'ours'].forEach(function (k) { if (q[k]) q[k] = styleT(q[k]); }); return q; };
+    var all = DCS.data.HEROES.map(hn).sort(byName);
+    var body = '<p class="muted">' + c.esc(t('mgr.plan.sub')) + '</p>' +
+      grid(sel('mp-opp', t('mgr.plan.opp'), v.opps.map(function (x) { return [x.id, x.name + ' · T' + x.tier]; }), v.oppId) +
+        sel('mp-agg', t('mgr.plan.aggression'), opt('aggression'), p.aggression) +
+        sel('mp-sca', t('mgr.plan.scaling'), opt('scaling'), p.scaling) +
+        sel('mp-map', t('mgr.plan.mapControl'), opt('mapControl'), p.mapControl)) +
+      grid(D.ROLE_LIST.map(function (r) {
+        var q = (p.picks || []).filter(function (x) { return x.pos === r; })[0];
+        return sel('mp-pick-' + r, t('mgr.plan.pick', { pos: roleT(r) }), none.concat(v.pools[r].map(function (h) { return [h.id, h.name]; }).sort(byName)), q ? q.heroId : '');
+      }).join('') + [0, 1, 2].map(function (i) {
+        return sel('mp-ban-' + i, t('mgr.plan.ban', { n: i + 1 }), none.concat(all), (p.bans || [])[i]);
+      }).join(''));
+    var rp = v.report;
+    if (rp) {
+      body += '<h4>' + c.esc(t('mgr.plan.scout')) + ' · ' + c.esc(rp.name) + '</h4>' +
+        '<p>' + c.esc(t('mgr.plan.identity', { style: styleT(rp.identity), strat: Math.round(rp.strat * 100), level: rp.level })) + '</p>' +
+        '<p class="muted">' + c.esc(t(rp.rival.read === 'counter' ? 'mgr.plan.willCounter' : 'mgr.plan.willRepeat', { style: styleT(rp.rival.aggression) })) + '</p>' +
+        '<ul class="mgr-roster">' + rp.threats.filter(function (x) { return x.hero; }).map(function (x) {
+          return '<li>' + c.esc(t('mgr.plan.threat', { nick: x.nick, role: roleT(x.role), hero: x.hero })) + '</li>';
+        }).join('') + '</ul>';
+    }
+    body += '<div class="mgr-ops">' + c.btn(c.esc(t('mgr.plan.sim')), 'mgr-simplan', { variant: 'primary' }) + '</div>';
+    var lp = v.lastPrep;
+    if (lp) {
+      var res = lp.won === true ? 'win' : (lp.won === false ? 'loss' : 'draw');
+      var dp = lp.trace.mods ? Math.round(lp.trace.mods.dp * 1000) / 10 : 0;
+      body += '<h4>' + c.esc(t('mgr.plan.result', { res: t('mgr.plan.' + res), w: lp.mapsWon, l: lp.mapsLost, team: lp.opp })) + '</h4>' +
+        '<ul class="mgr-roster">' + lp.maps.map(function (m, i) {
+          return '<li class="' + (m.win ? 'good' : 'bad') + '">' + c.esc(t('mgr.plan.map', { n: i + 1, res: t(m.win ? 'mgr.plan.win' : 'mgr.plan.loss'),
+            us: styleT(m.styles[0]), them: styleT(m.styles[1]), p: Math.round(m.pWin * 100) })) + '</li>';
+        }).join('') + '</ul>' +
+        (lp.trace.events.length ? '<h4>' + c.esc(t('mgr.plan.trace')) + '</h4><ul class="mgr-roster">' + lp.trace.events.map(function (e) {
+          return '<li>' + c.esc(t(e.k, evP(e))) + '</li>';
+        }).join('') + '<li class="muted">' + c.esc(t('mgr.plan.total', { pp: (dp > 0 ? '+' : '') + dp })) + '</li></ul>' : '');
+    }
+    return c.card({ title: t('mgr.plan.title'), body: body, className: 'mgr-plan' });
+  }
+
   S.mgrHub = function () {
     var ms = DCS.game.manager.state, o = DCS.game.manager.summary();
     var last = ms.mgrCareer.log[ms.mgrCareer.log.length - 1];
@@ -21996,7 +22233,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       '<h2>' + c.esc(ms.manager.nick) + ' · ' + c.esc(o.name) + '</h2>' +
       '<p class="muted">' + c.esc(t('mgr.since', { year: ms.mgrCareer.since })) + ' — ' + c.esc(t('mgr.hubSub')) + '</p>' +
       (last ? '<p>' + c.esc(t(last.k, mgrFmt(last.p))) + '</p>' : '') + '</header>' +
-      mgrOrgCard(o, true) + mgrFinanceCard(DCS.game.manager.finance()) + mgrSquadCard(DCS.game.manager.roster()) + mgrMarketCard((DCS.ui.app && DCS.ui.app.mgrMarketRole) || D.ROLE_LIST[0]) + mgrPowers() +
+      mgrOrgCard(o, true) + mgrFinanceCard(DCS.game.manager.finance()) + mgrSquadCard(DCS.game.manager.roster()) + mgrPlanCard(DCS.game.manager.planView((DCS.ui.app && DCS.ui.app.mgrPlanOpp) || null)) + mgrMarketCard((DCS.ui.app && DCS.ui.app.mgrMarketRole) || D.ROLE_LIST[0]) + mgrPowers() +
       '<div class="row">' + c.btn(c.esc(t('mgr.export')), 'mgr-export') + '</div></main></div>';
   };
 
@@ -27118,6 +27355,23 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         case 'mgr-pay': {
           var rp = DCS.game.manager.pay();
           app.toast(rp.ok ? DCS.t('mgr.done.paid', { q: rp.q }) : DCS.t('mgr.why.' + rp.reason));
+          app.render();
+          return;
+        }
+        /* MGR-04: guardar el plan y simular la serie contra el rival elegido */
+        case 'mgr-simplan': {
+          var gv = function (id) { var el = typeof document !== 'undefined' && document.getElementById(id); return el ? el.value : ''; };
+          var mpv = DCS.game.manager.planView(app.mgrPlanOpp || null) || {}, cur = mpv.plan || {};
+          var oppSel = gv('mp-opp') || mpv.oppId;
+          var plan = { aggression: gv('mp-agg') || cur.aggression, scaling: gv('mp-sca') || cur.scaling, mapControl: gv('mp-map') || cur.mapControl, oppId: oppSel,
+            picks: DCS.data.ROLE_LIST.map(function (r) { var v = gv('mp-pick-' + r); return v ? { pos: r, heroId: +v } : null; }).filter(Boolean),
+            bans: [0, 1, 2].map(function (i) { return +gv('mp-ban-' + i); }).filter(Boolean) };
+          if (typeof document === 'undefined' || !document.getElementById('mp-agg')) { plan.picks = cur.picks || []; plan.bans = cur.bans || []; }
+          var sp = DCS.game.manager.setPlan(plan);
+          if (!sp.ok) { app.toast(DCS.t('mgr.plan.why.' + sp.reason)); return; }
+          app.mgrPlanOpp = oppSel;
+          var sr = DCS.game.manager.simulatePlanned(oppSel);
+          if (!sr.ok) app.toast(DCS.t('mgr.plan.why.' + sr.reason));
           app.render();
           return;
         }
