@@ -5628,6 +5628,37 @@ a { color: var(--ember); }
 }
 
 /* ============================================================
+   UI-07 · COMPETICIÓN, TEMPORADA Y LEGADO (banda .pf-hero de UI-04)
+   ============================================================ */
+.cp-hero, .ss-hero, .lg-hero { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.cp-hero { --club: var(--gold); }
+.cp-figs, .ss-figs { margin-top: var(--sp-4); grid-template-columns: repeat(2, minmax(110px, auto)); justify-content: start; }
+.ss-figs { margin-top: 0; grid-template-columns: repeat(3, minmax(96px, auto)); }
+.lg-figs { grid-template-columns: repeat(4, minmax(96px, auto)); }
+.ss-hero .pf-kicker .badge { vertical-align: middle; }
+.cp-podium { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(130px, 170px)); align-items: end; gap: var(--sp-3); }
+.cp-pod { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); min-width: 0; text-align: center;
+  padding: var(--sp-4) var(--sp-3) var(--sp-3); border: 1px solid var(--line-soft); border-radius: var(--radius-s);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--pod) 16%, var(--panel-2)), var(--panel)); box-shadow: inset 0 2px 0 var(--pod); }
+.cp-pod.is-p1 { --pod: var(--gold); order: 2; padding-top: var(--sp-6); }
+.cp-pod.is-p2 { --pod: var(--steel); order: 1; }
+.cp-pod.is-p3 { --pod: var(--copper); order: 3; }
+.cp-pod.is-me { outline: 1px solid var(--gold); outline-offset: 2px; }
+.cp-pod-n { font: var(--fw-bold) var(--fz-section)/1 var(--font-display); color: var(--pod); }
+.cp-pod .team-mark { flex-direction: column; max-width: 100%; overflow-wrap: anywhere; }
+.cp-pod-meta { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; font-size: var(--fz-meta); color: var(--text-3); }
+.cp-pod-pts { font: var(--fw-bold) var(--fz-stat)/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
+@media (max-width: 900px) {
+  .cp-hero, .ss-hero, .lg-hero { grid-template-columns: minmax(0, 1fr); }
+  .cp-podium { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
+  .ss-figs, .lg-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+  .cp-pod { padding: var(--sp-3) var(--sp-1) var(--sp-2); }
+  .cp-pod.is-p1 { padding-top: var(--sp-4); }
+}
+
+/* ============================================================
    UI-05 · HISTORIAL COMPETITIVO
    ============================================================ */
 .hx-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-3); margin-bottom: var(--sp-4); }
@@ -22309,6 +22340,50 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     var esMk = DCS.i18n.catalogs.es && DCS.i18n.catalogs.es.market;
     if (esMk && esMk.freeAgent === 'Free Agent') esMk.freeAgent = 'Agente libre';
   }
+  /* UI-07 · competición, temporada y legado */
+  var CP_I18N = {
+    es: {
+      circuit: 'Circuito competitivo', table: 'Clasificación', podium: 'Podio', yourClub: 'Tu club', teams: 'Equipos', pts: '{{n}} pts',
+      outOfRank: 'fuera del ranking', closedSeason: 'Temporada {{y}} cerrada', closedSeasonSub: 'Resultados del año que acaba de terminar.',
+      seasonKicker: 'Temporada', series: 'Series', maps: 'Mapas', titles: 'Títulos', bestResult: 'Mejor resultado', phase: 'Fase',
+      noMapsTitle: 'Sin mapas oficiales', vsBaseline: 'Frente al baremo de la posición', vsBaselineSub: 'Esto es exactamente lo que pesa en tu rating de temporada.',
+      byTeam: 'Desglose por equipo', byTeamSub: 'Cambiaste de equipo durante el año: el total anual se conserva y el reparto también.', team: 'Equipo', total: 'TOTAL',
+      summary: 'Resumen', tournaments: 'Torneos', w: 'V', l: 'D',
+      lgKicker: 'Legado en construcción', lgKickerDone: 'Tu legado', lgAge: '{{n}} años', lgRetired: 'retirado a los {{n}}',
+      lgInProgress: 'Tu carrera sigue abierta: esto es lo que llevas escrito. La categoría final se decide al retirarte.',
+      proYears: 'Años pro', ti: 'The International', tiSub: '{{won}} ganados', prizes: 'Premios', prizesSub: 'cobrados en torneos', netWorth: 'Patrimonio',
+      reputation: 'Reputación', teamsCount: 'Equipos', glance: 'La carrera de un vistazo', numbers: 'La carrera en números', earnings: 'Ingresos',
+      bestRating: 'Mejor rating', averages: 'Promedios · {{role}}', moreTitle: 'Trayectoria completa', moreBody: 'Temporada a temporada, equipos y vitrina completa.',
+      goCareer: 'Ver trayectoria', goTrophies: 'Sala de trofeos',
+      finTitle: 'Patrimonio final', finNoCat: 'Sin clasificación financiera', finDesc: 'El dinero de la carrera y lo que hiciste con él van por caminos distintos.',
+      finEarn: 'Ingresos deportivos', finEarnSub: 'histórico', finCash: 'Efectivo', finInvSub: 'valor actual', finNet: 'Patrimonio neto',
+      finBest: 'Mejor movimiento', finWorst: 'Peor movimiento', finPnl: 'Invirtiendo', finPnlSub: 'ganancia / pérdida', finNoAssets: 'Terminaste sin posiciones relevantes.',
+      prime: 'Momento álgido', primeK: 'Prime', primeAvg: 'Rating medio en el prime', noPrime: 'Nunca llegaste a encadenar un prime reconocible.',
+      mainTeam: 'Equipo más importante', mainSeasons: 'Temporadas allí', next: 'Y ahora',
+      nextBody: 'Cada carrera nueva genera una semilla distinta, un mundo distinto y un techo distinto. Esta fue la tuya:', newCareer: 'Empezar una carrera nueva'
+    },
+    en: {
+      circuit: 'Competitive circuit', table: 'Standings', podium: 'Podium', yourClub: 'Your club', teams: 'Teams', pts: '{{n}} pts',
+      outOfRank: 'not ranked', closedSeason: '{{y}} season closed', closedSeasonSub: 'Results from the year that just ended.',
+      seasonKicker: 'Season', series: 'Series', maps: 'Maps', titles: 'Titles', bestResult: 'Best result', phase: 'Phase',
+      noMapsTitle: 'No official maps', vsBaseline: 'Against the role baseline', vsBaselineSub: 'This is exactly what weighs on your season rating.',
+      byTeam: 'Split by team', byTeamSub: 'You changed teams during the year: the yearly total is kept, and so is the split.', team: 'Team', total: 'TOTAL',
+      summary: 'Summary', tournaments: 'Tournaments', w: 'W', l: 'L',
+      lgKicker: 'Legacy in progress', lgKickerDone: 'Your legacy', lgAge: 'age {{n}}', lgRetired: 'retired at {{n}}',
+      lgInProgress: 'Your career is still open: this is what you have written so far. The final category is decided when you retire.',
+      proYears: 'Pro years', ti: 'The International', tiSub: '{{won}} won', prizes: 'Prizes', prizesSub: 'earned in tournaments', netWorth: 'Net worth',
+      reputation: 'Reputation', teamsCount: 'Teams', glance: 'Career at a glance', numbers: 'Career in numbers', earnings: 'Earnings',
+      bestRating: 'Best rating', averages: 'Averages · {{role}}', moreTitle: 'Full career path', moreBody: 'Season by season, teams and the full trophy cabinet.',
+      goCareer: 'View career path', goTrophies: 'Trophy room',
+      finTitle: 'Final wealth', finNoCat: 'No financial category', finDesc: 'The money you earned and what you did with it go separate ways.',
+      finEarn: 'Career earnings', finEarnSub: 'all-time', finCash: 'Cash', finInvSub: 'current value', finNet: 'Net worth',
+      finBest: 'Best move', finWorst: 'Worst move', finPnl: 'Investing', finPnlSub: 'gain / loss', finNoAssets: 'You finished without relevant positions.',
+      prime: 'Peak', primeK: 'Prime', primeAvg: 'Average rating in prime', noPrime: 'You never strung together a recognisable prime.',
+      mainTeam: 'Most important team', mainSeasons: 'Seasons there', next: 'What now',
+      nextBody: 'Every new career rolls a different seed, a different world and a different ceiling. This was yours:', newCareer: 'Start a new career'
+    }
+  };
+  if (DCS.i18n && DCS.i18n.catalogs) ['es', 'en'].forEach(function (code) { if (DCS.i18n.catalogs[code]) DCS.i18n.catalogs[code].cp = CP_I18N[code]; });
 
   /* próximo evento real: torneo en juego o primera etapa pendiente del calendario */
   function cxNextEvent(state) {
@@ -23791,6 +23866,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   }
 
   function seasonCalendarCard(state) {
+    /* UI-07: en pretemporada el plan y sus resultados son del año cerrado */
+    var calYear = (state.season && state.season.year) || state.year;
     var comp = state.season && state.season.comp;
     var raw = (comp && comp.plan) || (state.season && state.season.plan) || [];
     if (!raw.length) {
@@ -23861,8 +23938,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       else if (ti && ti.eligible) tiState = t('tour.viaRegional');
       else if (ti && ti.rolled) tiState = t('tour.outOfReach');
       rows += tourRow({
-        name: 'The International ' + state.year,
-        meta: 'Internacional · Prize pool ' + fmt.money(D.prizePoolFor(state, tiTpl, state.year)),
+        name: 'The International ' + calYear,
+        meta: t('ui.international', null, 'Internacional') + ' · Prize pool ' + fmt.money(D.prizePoolFor(state, tiTpl, calYear)),
         badge: c.levelBadge('ti'),
         state: tiState,
         logo: tiTpl && tiTpl.logo,
@@ -23874,7 +23951,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
 
     return c.card({
       title: t('season.yearCalendar'),
-      meta: c.badge(state.year, 'info'),
+      meta: c.badge(calYear, 'info'),
       body: '<div class="tour-list">' + rows + '</div>'
     });
   }
@@ -23884,7 +23961,11 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     if (live) return S.liveTournament(state);
 
     var done = state.season && state.season.tournaments ? state.season.tournaments : [];
-    var wonCount = done.filter(function (x) { return x.placement === 1; }).length;
+    /* UI-07: en pretemporada season aún es el año cerrado; sus torneos no
+       cuentan para la temporada nueva y se listan como temporada cerrada. */
+    var closedYear = state.season && state.season.year && state.season.year < state.year ? state.season.year : null;
+    var cur = closedYear ? [] : done;
+    var wonCount = cur.filter(function (x) { return x.placement === 1; }).length;
     var myTeam = DCS.game.team();
     var head = bxTourHead({
       level: 'regional', tpl: null,
@@ -23894,7 +23975,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       facts:
         bxFact(t('hud.mmr', null, 'MMR'), fmt.mmr(state.player.mmr) +
           c.mmrBar(state.player.mmr, state.player.peakMmr, true), 'bx-fact-mmr') +
-        bxFact(t('v2.tour.played'), done.length) +
+        bxFact(t('v2.tour.played'), cur.length) +
         bxFact(t('v2.tour.titles'), wonCount) +
         (myTeam ? bxFact(t('ui.team', null, 'Equipo'),
           '<span style="font-size:var(--fz-body)">' + c.esc(myTeam.name) + '</span>') : '') +
@@ -23906,7 +23987,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
        (SVG decorativo), mismos textos y misma lista de resultados. */
     var body = '<p class="vo-idle-text">' + t('ui.noPendingSeries') + '</p>';
     if (done.length) {
-      body += '<p class="small muted mt">' + t('ui.alreadyPlayed') + '</p>' +
+      body += '<p class="small muted mt">' + (closedYear ? c.esc(t('cp.closedSeason', { y: closedYear })) : t('ui.alreadyPlayed')) + '</p>' +
         '<div class="vo-idle-list">' + done.map(function (t, idx) { return c.resultRow(t, false, idx); }).join('') + '</div>';
     }
     var stadium = '<svg class="vo-idle-stadium" viewBox="0 0 400 160" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">' +
@@ -24277,14 +24358,14 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
 
     var years = Object.keys(w.rkSnap || {}).map(Number).filter(function (y) { return y < state.year; }).sort(function (a, b) { return b - a; });
     var histYear = (view.year && w.rkSnap && w.rkSnap[view.year]) ? view.year : null;
-    var rows, body;
+    var rows, body, rkRows;
     if (histYear) {
       rows = w.rkSnap[histYear].filter(function (s) { return !region || s[3] === region; }).map(function (s, i) {
         return { attrs: state.player.teamId === s[0] ? 'class="rk-me" aria-current="true"' : '',
           cells: [(i + 1) + '', '<span class="muted">—</span>', c.esc(s[2]), c.esc(regionName(s[3])), c.tierBadge(s[4]), '<span class="mono">' + s[1] + '</span>'] };
       });
     } else {
-      rows = W.rankingTable(state, region || null).map(function (r) {
+      rows = (rkRows = W.rankingTable(state, region || null)).map(function (r) {
         return {
           attrs: r.isPlayer ? 'class="rk-me" aria-current="true"' : '',
           cells: [
@@ -24349,12 +24430,37 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       });
     }
 
-    return '<div class="page-head"><div><h2>' + t('ranking.title', null, 'Ranking mundial') + '</h2><div class="sub">' +
-      t('ranking.season', { year: histYear || state.year }, 'Temporada ' + (histYear || state.year)) + (last && !histYear ? ' · ' + c.esc(last) : '') +
-      '</div></div></div>' +
+    /* UI-07 · banda broadcast: podio (3 primeros de la vista) y tu club.
+       Solo lee la tabla ya calculada; no recalcula puntos. */
+    var list = histYear
+      ? w.rkSnap[histYear].filter(function (s) { return !region || s[3] === region; })
+        .map(function (s, i) { return { id: s[0], pts: s[1], name: s[2], region: s[3], tier: s[4], rank: i + 1, isPlayer: state.player.teamId === s[0] }; })
+      : rkRows.map(function (r) { return { id: r.id, pts: r.pts, name: r.name, region: r.region, tier: r.tier, rank: region ? r.regionRank : r.rank, isPlayer: r.isPlayer }; });
+    var mine = list.filter(function (r) { return r.isPlayer; })[0];
+    var podium = list.slice(0, 3).map(function (r) {
+      return '<li class="cp-pod is-p' + r.rank + (r.isPlayer ? ' is-me' : '') + '"><span class="cp-pod-n">' + r.rank + '</span>' +
+        c.teamMark({ id: r.id, name: r.name }, 'md') +
+        '<span class="cp-pod-meta">' + c.esc(regionName(r.region)) + ' ' + c.tierBadge(r.tier) + '</span>' +
+        '<span class="cp-pod-pts">' + c.esc(t('cp.pts', { n: r.pts })) + '</span></li>';
+    }).join('');
+    var hero = '<section class="pf-hero cp-hero" aria-labelledby="cp-rk-title">' +
+      '<div class="pf-id"><div class="pf-kicker">' + c.esc(t('cp.circuit')) + ' · ' +
+        c.esc(t('ranking.season', { year: histYear || state.year }, 'Temporada ' + (histYear || state.year))) + '</div>' +
+        '<h1 class="pf-name" id="cp-rk-title">' + t('ranking.title', null, 'Ranking mundial') + '</h1>' +
+        '<p class="pf-sub">' + c.esc(t('ranking.subtitle', null, 'Puntos por resultados del mundo simulado; no es un ranking oficial')) +
+          (last && !histYear ? ' · ' + c.esc(last) : '') + '</p>' +
+        '<dl class="pf-figs cp-figs">' +
+          '<div class="pf-fig"><dt>' + c.esc(t('cp.yourClub')) + '</dt><dd>' + (mine ? '#' + mine.rank : '—') + '</dd><small>' +
+            c.esc(mine ? mine.name + ' · ' + t('cp.pts', { n: mine.pts }) : (state.player.teamId ? t('cp.outOfRank') : t('common.noTeam'))) + '</small></div>' +
+          '<div class="pf-fig"><dt>' + c.esc(t('cp.teams')) + '</dt><dd>' + list.length + '</dd><small>' +
+            c.esc(region ? regionName(region) : t('ranking.world', null, 'Mundial')) + '</small></div>' +
+        '</dl></div>' +
+      (podium ? '<ol class="cp-podium" aria-label="' + c.esc(t('cp.podium')) + '">' + podium + '</ol>' : '') +
+      '</section>';
+
+    return hero +
       c.card({
-        title: t('ranking.title', null, 'Ranking mundial'),
-        subtitle: t('ranking.subtitle', null, 'Puntos por resultados del mundo simulado; no es un ranking oficial'),
+        title: t('cp.table'),
         body: filters + hist + (notes.length ? '<p class="muted">' + notes.map(c.esc).join('<br>') + '</p>' : '') + body
       }) + detail;
   };
@@ -24526,14 +24632,35 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         '</div>'
       : '';
 
-    var head = switcher + '<div class="page-head"><div><h2>' + title + '</h2><div class="sub">' +
-      D.ROLES[role].name + ' · ' + (rec ? c.teamMark({ id: rec.teamId, name: rec.teamName }, 'sm') : (DCS.game.team() ? c.teamMark(DCS.game.team(), 'sm') : t('common.noTeam'))) +
-      '</div></div><div class="head-right">' + c.posChip(role) +
-      (rating !== null && rating !== undefined ? c.ratingChip(rating) : '') + '</div></div>';
+    /* UI-07 · banda de temporada: solo cifras ya guardadas (acc, series,
+       torneos); la fase sale de game.phaseLabel y solo en la temporada en curso. */
+    var curTeam = DCS.game.team();
+    var tours = tournaments || [];
+    var titlesN = tours.filter(function (x) { return x.placement === 1; }).length;
+    var bestPl = tours.reduce(function (m, x) { return x.placement && (m === null || x.placement < m) ? x.placement : m; }, null);
+    var hasMaps = !!(acc && acc.maps);
+    var avgH = hasMaps ? DCS.engine.stats.averages(acc) : null;
+    var sfig = function (k, v, sub) { return '<div class="pf-fig"><dt>' + c.esc(k) + '</dt><dd>' + v + '</dd>' + (sub ? '<small>' + c.esc(sub) + '</small>' : '') + '</div>'; };
+    var hsw = rec ? rec.seriesWon : (s ? s.seriesWon : 0), hsl = rec ? rec.seriesLost : (s ? s.seriesLost : 0);
+    var head = switcher + '<section class="pf-hero ss-hero' + (isCurrent && curTeam ? ' is-t' + curTeam.tier : (rec && rec.teamId ? '' : ' is-free')) + '" aria-labelledby="ss-title">' +
+      '<div class="pf-id"><div class="pf-kicker">' + c.esc(t('cp.seasonKicker')) +
+        (isCurrent && year === state.year ? ' · ' + c.esc(t('cp.phase')) + ': <b>' + c.esc(DCS.game.phaseLabel()) + '</b>' : '') + '</div>' +
+        '<h1 class="pf-name" id="ss-title">' + title + '</h1>' +
+        '<p class="pf-sub">' + D.ROLES[role].name + ' · ' + (rec ? c.teamMark({ id: rec.teamId, name: rec.teamName }, 'sm') : (curTeam ? c.teamMark(curTeam, 'sm') : t('common.noTeam'))) + '</p>' +
+        '<div class="pf-chips">' + c.posChip(role) + (rating !== null && rating !== undefined ? c.ratingChip(rating) : '') + '</div></div>' +
+      (hasMaps ? '<dl class="pf-figs ss-figs">' +
+        sfig(t('cp.series'), hsw + '–' + hsl) +
+        sfig(t('cp.maps'), acc.wins + '–' + acc.losses, acc.maps + ' ' + t('ui.maps', null, 'mapas')) +
+        sfig(t('ui.winrate', null, 'Winrate'), fmt.pct(avgH.winrate)) +
+        sfig(t('cp.tournaments'), tours.filter(function (x) { return x.kind !== 'qualifier'; }).length) +
+        sfig(t('cp.titles'), titlesN) +
+        sfig(t('cp.bestResult'), bestPl === null ? '—' : (bestPl === 1 ? c.esc(t('ui.champion', null, 'Campeón')) : t('result.PLACE_N', { n: bestPl }, bestPl + 'º'))) +
+        '</dl>' : '') +
+      '</section>';
 
     if (!acc || !acc.maps) {
       return head + c.card({
-        title: 'Sin mapas oficiales',
+        title: t('cp.noMapsTitle'),
         body: '<p class="muted">' + t('ui.noOfficialMapsSeason') + '</p>'
       });
     }
@@ -24544,10 +24671,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       { id: 'tourn', label: t('ui.tournaments', null, 'Torneos') }
     ], tab, 'tab-season');
 
-    var avg = DCS.engine.stats.averages(acc);
-    var sw = rec ? rec.seriesWon : s.seriesWon;
-    var sl = rec ? rec.seriesLost : s.seriesLost;
-    var sp = rec ? rec.seriesPlayed : s.seriesPlayed;
+    var avg = avgH; /* misma lectura que la banda */
     var stints = (rec ? rec.stints : (s ? s.stints : [])) || [];
     var open = DCS.ui.app.openTourn;
 
@@ -24555,8 +24679,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       return head +
         c.card({ title: t('ui.stats') + ' · ' + D.ROLES[role].name, meta: acc.maps + ' ' + t('ui.maps', null, 'mapas'), body: c.statGrid(role, avg) }) +
         c.card({
-          title: 'Frente al baremo de la posición',
-          subtitle: 'Esto es exactamente lo que pesa en tu rating de temporada.',
+          title: t('cp.vsBaseline'),
+          subtitle: t('cp.vsBaselineSub'),
           body: c.statBars(role, avg), delay: 60
         });
     }
@@ -24573,33 +24697,22 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     var stintHtml = '';
     if (stints.length > 1) {
       stintHtml = c.card({
-        title: 'Desglose por equipo',
-        subtitle: 'Cambiaste de equipo durante el año: el total anual se conserva y el reparto también.',
-        body: c.table(['Equipo', t('ui.maps', null, 'Mapas'), 'V', 'D', t('ui.winrate', null, 'Winrate')],
+        title: t('cp.byTeam'),
+        subtitle: t('cp.byTeamSub'),
+        body: c.table([t('cp.team'), t('ui.maps', null, 'Mapas'), t('cp.w'), t('cp.l'), t('ui.winrate', null, 'Winrate')],
           stints.map(function (x) {
             return [c.teamMark({ id: x.teamId, name: x.teamName }, 'sm'), x.acc.maps, '<span class="good">' + x.acc.wins + '</span>',
             '<span class="bad">' + x.acc.losses + '</span>', fmt.pct(x.acc.maps ? x.acc.wins / x.acc.maps : 0)];
           }).concat([[
-            '<b>TOTAL</b>', '<b>' + acc.maps + '</b>', '<b>' + acc.wins + '</b>',
+            '<b>' + t('cp.total') + '</b>', '<b>' + acc.maps + '</b>', '<b>' + acc.wins + '</b>',
             '<b>' + acc.losses + '</b>', '<b>' + fmt.pct(avg.winrate) + '</b>'
           ]])),
         delay: 60
       });
     }
 
+    /* el resumen numérico vive en la banda (UI-07) */
     return head +
-      c.card({
-        title: 'Resumen',
-        meta: rating !== null && rating !== undefined ? c.ratingChip(rating) : '',
-        body: c.kpis([
-          c.kpi(t('ui.maps', null, 'Mapas'), acc.maps),
-          c.kpi(t('match.wins'), acc.wins, null, 'good'),
-          c.kpi(t('match.losses'), acc.losses, null, 'bad'),
-          c.kpi(t('ui.winrate', null, 'Winrate'), fmt.pct(avg.winrate), null, null, { v: avg.winrate, fmt: 'pct' }),
-          c.kpi('Series', sp, sw + '-' + sl),
-          c.kpi('Torneos', tournaments.filter(function (t) { return t.kind !== 'qualifier'; }).length)
-        ])
-      }) +
       stintHtml +
       c.card({
         title: t('ui.seasonTournaments'),
@@ -25895,43 +26008,69 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     var l = state.legacy;
     var p = state.player;
     var cr = state.career;
-    if (!l) {
-      return '<div class="page-head"><div><h2>' + t('nav.legacy') + '</h2></div></div>' +
-        c.card({ title: 'Carrera en curso', body: '<p class="muted">Tu legado se escribirá cuando cuelgues el ratón.</p>' });
-    }
     var avg = DCS.engine.stats.averages(cr.acc);
     var totalEarn = cr.earnings.salary + cr.earnings.prize + cr.earnings.other;
+    var country = c.esc((D.countryLabel && D.countryLabel(D.codeFromNationality && D.codeFromNationality(p.nationality))) || p.nationality);
+    var lfig = function (k, v, sub) { return '<div class="pf-fig"><dt>' + c.esc(k) + '</dt><dd>' + v + '</dd>' + (sub ? '<small>' + c.esc(sub) + '</small>' : '') + '</div>'; };
+    var glance = state.history.length > 1 ? c.card({ title: t('cp.glance'), body: DCS.ui.charts.careerChart(state.history, null) }) : '';
+
+    /* UI-07 · carrera en curso: el legado parcial con lo ya registrado
+       (career, trofeos, finanzas). Sin categoría: la decide la retirada. */
+    if (!l) {
+      var teamsSeen = {};
+      state.history.forEach(function (h) { if (h.teamId) teamsSeen[h.teamId] = 1; });
+      if (p.teamId) teamsSeen[p.teamId] = 1;
+      var net = DCS.engine.finance && DCS.engine.finance.snapshot ? DCS.engine.finance.snapshot(state).net : null;
+      var hero = '<section class="pf-hero lg-hero is-free" aria-labelledby="lg-name">' +
+        '<div class="pf-id"><div class="pf-kicker">' + c.esc(t('cp.lgKicker')) + '</div>' +
+          '<h1 class="pf-name" id="lg-name">' + c.esc(p.nick) + '</h1>' +
+          '<p class="pf-sub">' + c.esc(p.name) + ' · ' + country + ' · ' + D.ROLES[p.role].name + ' · ' + c.esc(t('cp.lgAge', { n: p.age })) + '</p>' +
+          '<p class="small muted">' + c.esc(t('cp.lgInProgress')) + '</p></div>' +
+        '<dl class="pf-figs lg-figs">' +
+          lfig(t('cp.proYears'), p.proYears) +
+          lfig(t('cp.titles'), cr.titles) +
+          lfig(t('cp.ti'), cr.tiPlayed, t('cp.tiSub', { won: cr.tiWon })) +
+          lfig(t('cp.prizes'), fmt.money(cr.earnings.prize), t('cp.prizesSub')) +
+          lfig(t('cp.netWorth'), net === null ? '—' : fmt.money(net)) +
+          lfig(t('cp.reputation'), p.reputation != null ? Math.round(p.reputation) : '—') +
+          lfig(t('cp.teamsCount'), Object.keys(teamsSeen).length) +
+          lfig(t('ui.maxMmr', null, 'MMR máximo'), fmt.mmr(p.peakMmr)) +
+        '</dl></section>';
+      return hero + glance +
+        legacyAchievementsSection(state, legacyAchievements(state), achFilter, achSort, achOpen) +
+        c.card({
+          title: t('cp.moreTitle'),
+          body: '<p class="small muted">' + c.esc(t('cp.moreBody')) + '</p><div class="row">' +
+            c.btn(c.esc(t('cp.goCareer')), 'nav', { value: 'career', variant: 'ghost' }) +
+            c.btn(c.esc(t('cp.goTrophies')), 'nav', { value: 'trophies', variant: 'ghost' }) + '</div>'
+        });
+    }
 
     var html = '<div class="legacy-hero">' +
-      '<div class="kicker">Tu legado</div>' +
+      '<div class="kicker">' + c.esc(t('cp.lgKickerDone')) + '</div>' +
       '<h1>' + c.esc(p.nick) + '</h1>' +
-      '<div class="muted small">' + c.esc(p.name) + ' · ' + c.esc((D.countryLabel && D.countryLabel(D.codeFromNationality && D.codeFromNationality(p.nationality))) || p.nationality) + ' · ' +
-      D.ROLES[p.role].name + ' · retirado a los ' + l.retireAge + '</div>' +
+      '<div class="muted small">' + c.esc(p.name) + ' · ' + country + ' · ' +
+      D.ROLES[p.role].name + ' · ' + c.esc(t('cp.lgRetired', { n: l.retireAge })) + '</div>' +
       '<div class="cat">' + c.esc(l.category) + '</div>' +
       '<p class="desc">' + c.esc(l.categoryDesc) + '</p></div>';
 
-    if (state.history.length > 1) {
-      html += c.card({
-        title: 'La carrera de un vistazo',
-        body: DCS.ui.charts.careerChart(state.history, null)
-      });
-    }
+    html += glance;
 
     html += c.card({
-      title: 'La carrera en números',
+      title: t('cp.numbers'),
       body: c.kpis([
         c.kpi(t('ui.proYears', null, 'Años pro'), l.proYears),
         c.kpi(t('ui.maps', null, 'Mapas'), cr.maps),
         c.kpi(t('ui.winrate', null, 'Winrate'), fmt.pct(l.winrate), cr.wins + '-' + cr.losses, null, { v: l.winrate, fmt: 'pct' }),
         c.kpi(t('ui.titles', null, 'Títulos'), cr.titles, null, 'gold'),
-        c.kpi('TI', cr.tiPlayed, cr.tiWon + ' ganados', cr.tiWon ? 'gold' : null),
-        c.kpi('Earnings', fmt.money(totalEarn), null, 'gold', { v: totalEarn, fmt: 'money' })
+        c.kpi('TI', cr.tiPlayed, t('cp.tiSub', { won: cr.tiWon }), cr.tiWon ? 'gold' : null),
+        c.kpi(t('cp.earnings'), fmt.money(totalEarn), null, 'gold', { v: totalEarn, fmt: 'money' })
       ]) +
         '<div class="mt">' + c.tiles([
-          c.tile('Equipos', l.teams),
-          c.tile('Series', cr.seriesPlayed, cr.seriesWon + '-' + cr.seriesLost),
-          c.tile('Torneos', cr.tournaments),
-          c.tile('Mejor rating', cr.bestRating === null ? '—' : cr.bestRating, cr.bestSeason || ''),
+          c.tile(t('cp.teamsCount'), l.teams),
+          c.tile(t('cp.series'), cr.seriesPlayed, cr.seriesWon + '-' + cr.seriesLost),
+          c.tile(t('cp.tournaments'), cr.tournaments),
+          c.tile(t('cp.bestRating'), cr.bestRating === null ? '—' : cr.bestRating, cr.bestSeason || ''),
           c.tile(t('ui.maxMmr', null, 'MMR máximo'), fmt.mmr(p.peakMmr), null, null, { v: p.peakMmr, fmt: 'mmr' }),
           c.tile(t('ui.peakOverall', null, 'Valoración máxima'), p.peakOverall)
         ]) + '</div>',
@@ -25939,50 +26078,49 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     });
 
     if (cr.acc.maps) {
-      html += c.card({ title: 'Promedios · ' + D.ROLES[p.role].name, body: c.statGrid(p.role, avg), delay: 120 });
+      html += c.card({ title: t('cp.averages', { role: D.ROLES[p.role].name }), body: c.statGrid(p.role, avg), delay: 120 });
     }
 
     var fin = l.finance || {};
     var best = fin.best ? catLabel(fin.best.cat) + ' · +' + fmt.money(fin.best.delta) : '—';
     var worst = fin.worst ? catLabel(fin.worst.cat) + ' · ' + fmt.money(fin.worst.delta) : '—';
     html += c.card({
-      title: 'Patrimonio final',
-      subtitle: fin.category ? fin.category : 'Sin clasificación financiera',
-      body: '<p class="small muted">' + c.esc(fin.categoryDesc || 'El dinero de la carrera y lo que hiciste con él van por caminos distintos.') + '</p>' +
+      title: t('cp.finTitle'),
+      subtitle: fin.category ? fin.category : t('cp.finNoCat'),
+      body: '<p class="small muted">' + c.esc(fin.categoryDesc || t('cp.finDesc')) + '</p>' +
         c.kpis([
-          c.kpi('Earnings deportivos', fmt.money(fin.earnings != null ? fin.earnings : totalEarn), 'histórico', null, { v: fin.earnings != null ? fin.earnings : totalEarn, fmt: 'money' }),
-          c.kpi('Cash', fmt.money(fin.cash != null ? fin.cash : 0), null, null, { v: fin.cash || 0, fmt: 'money' }),
-          c.kpi(t('ui.investments', null, 'Inversiones'), fmt.money(fin.investments != null ? fin.investments : 0), 'valor actual', 'gold', { v: fin.investments || 0, fmt: 'money' }),
-          c.kpi('Patrimonio neto', fmt.money(fin.netWorth != null ? fin.netWorth : l.netWorth), null, 'gold', { v: fin.netWorth != null ? fin.netWorth : l.netWorth, fmt: 'money' })
+          c.kpi(t('cp.finEarn'), fmt.money(fin.earnings != null ? fin.earnings : totalEarn), t('cp.finEarnSub'), null, { v: fin.earnings != null ? fin.earnings : totalEarn, fmt: 'money' }),
+          c.kpi(t('cp.finCash'), fmt.money(fin.cash != null ? fin.cash : 0), null, null, { v: fin.cash || 0, fmt: 'money' }),
+          c.kpi(t('ui.investments', null, 'Inversiones'), fmt.money(fin.investments != null ? fin.investments : 0), t('cp.finInvSub'), 'gold', { v: fin.investments || 0, fmt: 'money' }),
+          c.kpi(t('cp.finNet'), fmt.money(fin.netWorth != null ? fin.netWorth : l.netWorth), null, 'gold', { v: fin.netWorth != null ? fin.netWorth : l.netWorth, fmt: 'money' })
         ]) +
         '<div class="mt">' + c.tiles([
-          c.tile('Mejor movimiento', best),
-          c.tile('Peor movimiento', worst),
-          c.tile('Invirtiendo', (fin.pnl > 0 ? '+' : '') + fmt.money(fin.pnl || 0), 'ganancia / pérdida', fin.pnl >= 0 ? 'good' : 'bad')
+          c.tile(t('cp.finBest'), best),
+          c.tile(t('cp.finWorst'), worst),
+          c.tile(t('cp.finPnl'), (fin.pnl > 0 ? '+' : '') + fmt.money(fin.pnl || 0), t('cp.finPnlSub'), fin.pnl >= 0 ? 'good' : 'bad')
         ]) + '</div>' +
         (l.topAssets && l.topAssets.length
           ? '<ul class="lines mt">' + l.topAssets.map(function (a) { return '<li>' + c.esc(a.name) + ' · ' + fmt.money(a.value) + '</li>'; }).join('') + '</ul>'
-          : '<p class="muted mt">Terminaste sin posiciones relevantes.</p>')
+          : '<p class="muted mt">' + c.esc(t('cp.finNoAssets')) + '</p>')
     });
 
     html += c.card({
-      title: 'Momento álgido',
+      title: t('cp.prime'),
       body: (l.prime
-        ? '<div class="kv"><span>Prime</span><span>' + l.prime.from + '–' + l.prime.to + '</span></div>' +
-        '<div class="kv"><span>Rating medio en el prime</span><span>' + l.prime.avg + '</span></div>'
-        : '<p class="muted">Nunca llegaste a encadenar un prime reconocible.</p>') +
-        (l.mainTeam ? '<div class="kv"><span>Equipo más importante</span><span>' + c.esc(l.mainTeam.name) + '</span></div>' +
-          '<div class="kv"><span>Temporadas allí</span><span>' + l.mainTeam.seasons + '</span></div>' : ''),
+        ? '<div class="kv"><span>' + t('cp.primeK') + '</span><span>' + l.prime.from + '–' + l.prime.to + '</span></div>' +
+        '<div class="kv"><span>' + t('cp.primeAvg') + '</span><span>' + l.prime.avg + '</span></div>'
+        : '<p class="muted">' + c.esc(t('cp.noPrime')) + '</p>') +
+        (l.mainTeam ? '<div class="kv"><span>' + t('cp.mainTeam') + '</span><span>' + c.esc(l.mainTeam.name) + '</span></div>' +
+          '<div class="kv"><span>' + t('cp.mainSeasons') + '</span><span>' + l.mainTeam.seasons + '</span></div>' : ''),
       delay: 180
     });
 
     html += legacyAchievementsSection(state, legacyAchievements(state), achFilter, achSort, achOpen);
 
     html += c.card({
-      title: 'Y ahora',
-      body: '<p class="small muted">Cada carrera nueva genera una semilla distinta, un mundo distinto y un techo distinto. ' +
-        'Esta fue la tuya: <span class="seed">' + c.esc(state.seed) + '</span></p>' +
-        '<div class="row">' + c.btn('Empezar una carrera nueva', 'new-career', { variant: 'primary' }) + '</div>',
+      title: t('cp.next'),
+      body: '<p class="small muted">' + c.esc(t('cp.nextBody')) + ' <span class="seed">' + c.esc(state.seed) + '</span></p>' +
+        '<div class="row">' + c.btn(c.esc(t('cp.newCareer')), 'new-career', { variant: 'primary' }) + '</div>',
       delay: 240
     });
 

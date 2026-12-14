@@ -39,7 +39,7 @@ const READS = {
   'tournaments.calendarLabel': [2, 'texto (UI-03: próximo evento del calendario)'], 'tournaments.bracketPath': [1, 'lectura'],
   'tournaments.groupRecord': [2, 'lectura'], 'tournaments.cutOf': [1, 'lectura'],
   'tournaments.seriesConsequence': [1, 'texto'], 'tournaments.getMatchResultType': [1, 'lectura'],
-  'finance.snapshot': [4, 'lectura; pull() concilia cash con career.earnings de forma idempotente, igual que la carga'],
+  'finance.snapshot': [5, 'lectura (UI-07: patrimonio en el legado en curso); pull() concilia cash con career.earnings de forma idempotente, igual que la carga'],
   'progression.planWindow': [3, 'lectura (plan, foco del hero pool en entrenamiento y en el perfil UI-04)'], 'progression.planEffects': [1, 'lectura'],
   'stats.averages': [7, 'lectura'],
   'stats.blank': [1, 'crea un acumulador local nuevo'],

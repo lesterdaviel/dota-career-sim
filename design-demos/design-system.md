@@ -588,3 +588,30 @@ y mejor total en dorado. Cifras tabulares; scroll horizontal propio en pantallas
 Corrección: el catálogo ES traía `market.freeAgent` en inglés («Free Agent»).
 
 Prueba: `node tools/team-market-test.js`. Capturas: `design-demos/ui06-baseline/`.
+
+## UI-07 · Competición, temporada y legado
+
+Reutiliza la banda `.pf-hero` (UI-04/06); catálogo `cp` (ES/EN); CSS `.cp-*`, `.ss-*`, `.lg-*`.
+
+**Ranking** (`S.ranking`): banda con podio de los 3 primeros **de la vista activa** (mundial, región o
+snapshot histórico `rkSnap`), cifras «Tu club» (#puesto y puntos, o sin equipo) y nº de equipos. La tabla
+conserva movimiento, filtros, histórico y detalle; el club propio sigue destacado (`rk-me`). Solo lee
+`world.rankingTable` (una llamada) y `rkSnap`.
+
+**Temporada** (`S.season`): banda con series G–P, mapas G–P, winrate, torneos, títulos y mejor resultado
+(de `acc`, `seriesWon/Lost` y `tournaments` guardados); fase (`game.phaseLabel`) solo si la temporada
+mostrada es la del año en curso. Sustituye la tarjeta «Resumen» duplicada. Textos fijos en español → `cp`.
+
+**Torneos** (vista en espera): en pretemporada `state.season` aún es el año cerrado; sus torneos ya no
+cuentan como «jugados» de la temporada nueva y se listan como «Temporada N cerrada». El calendario usa el
+año del plan (`season.year`) en su insignia y en la fila del TI.
+
+**Brackets**: el motor solo guarda el camino del jugador (`live.log`, rivales por ronda), no los cruces
+del resto; no se dibuja un bracket completo. La vista en vivo mantiene el «Camino al título» existente.
+
+**Legado**: con la carrera en curso ya no está vacío: banda «Legado en construcción» (años pro, títulos,
+TI, premios, patrimonio `finance.snapshot`, reputación redondeada, equipos, MMR máximo), gráfica de
+carrera, vitrina/récords (`legacyAchievementsSection`) y enlaces a Trayectoria y Sala de trofeos. El legado
+final conserva su estructura con todos los textos traducidos.
+
+Prueba: `node tools/competition-test.js`. Capturas: `design-demos/ui07-baseline/`.
