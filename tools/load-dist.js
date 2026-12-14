@@ -17,7 +17,9 @@ const fs = require('fs');
 const vm = require('vm');
 const path = require('path');
 
-const DIST = path.join(__dirname, '..', 'dist', 'index.html');
+/* BAL-01: DCS_DIST permite cargar otro build (p. ej. `git show <rev>:dist/index.html`) para comparar */
+const DIST = process.env.DCS_DIST ? path.resolve(process.env.DCS_DIST) : path.join(__dirname, '..', 'dist', 'index.html');
+if (process.env.DCS_DIST && !fs.existsSync(DIST)) { console.error('DCS_DIST no existe: ' + DIST); process.exit(1); }
 
 function stubEl() {
   return {

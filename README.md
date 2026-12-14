@@ -427,6 +427,99 @@ Otros indicadores: 21,3% llega alguna vez a Tier 1 · 13,2% disputa The Internat
 Es decir: la banda alta es el 20% de las carreras, la media el 41% y la baja el 39%.
 Una carrera extraordinaria se siente especial porque no ocurre casi nunca.
 
+### Informe de balance (BAL-01, paso A: diagnóstico)
+
+`node tools/balance-report.js [--quick] [--seeds N] [--seasons N] [--only career|strategies|manager] [--out f.json]`
+e `--compare a.json b.json`. Informativo y fuera de `qa.sh`. Determinista (semillas `BAL-i` y
+`MGR-i`; dos ejecuciones dan el mismo JSON salvo `msTotal`). Para medir otro build:
+`DCS_DIST=<ruta a index.html>` (p. ej. `git show 65e3522:dist/index.html`). Lo que un build
+no tenga sale como «n/d». Cada cifra lleva n e IC95 (Wilson en tasas; media ± 1,96·sd/√n).
+`--compare` marca una métrica como concluyente solo si los IC95 no se solapan.
+
+**Umbrales** (constantes en el script): DOMINANTE = mejora con IC95 sin solapar frente a la
+base emparejada (misma semilla), favorable en ≥ 60 % de los roles y sin empeorar otra métrica
+con IC95 sin solapar. SIN IMPACTO = |delta| por debajo del semiancho del IC95 de la base en
+todas las métricas y ningún delta emparejado con IC95 que excluya 0 (si alguno lo excluye:
+EFECTO PEQUEÑO). EXTREMO = p90/mediana > 5 o máximo > 40 títulos, overall 98 o 15 M.
+
+Perfil completo (80 carreras × 16 temporadas como máximo, política de progression-test: oferta
+mejor pagada, sin retirarse, plan por defecto; 307 s; `--quick` = 40 × 12, unos 180 s):
+
+| Métrica | Valor (IC95, n) |
+|---|---|
+| Llega a T2 / T1 | 48,8 % (38,1-59,5) / 7,5 % (3,5-15,4), n=80 |
+| Años hasta T1 | mediana 10, p10 6, p90 16 (n=6) |
+| Series ganadas | 32,2 % (31,4-33,1), n=12 256 |
+| Temporadas sin equipo | 28,8 % (26,4-31,4), n=1 280 |
+| T1 por rol | pos4 y pos5 12,5 %, carry y mid 6,3 %, offlane 0 % (n=16 cada uno; IC solapados) |
+| T1 por potencial (tercios) | bajo 3,7 % (0,7-18,3), medio 3,3 %, alto 17,4 % (7-37,1) |
+| Mecánica frente a táctica | 27-29 años: 60,2 / 64,4; 30-32: 56,3 / 64,3 |
+| Salario NPC año 1 → 15 | T1 ×1,21, T2 ×1,45, T3 ×1,05; premios T2 ×0,83, T3 ×0,57 |
+| Movilidad anual | T1 baja 1,7 %; T2 sube 1,5 % / baja 3,5 %; T3 sube 1,9 % |
+| Dominio | el campeón más ganador se lleva el 11,6 % de los títulos; el top 5, el 46,5 % |
+| Remontadas | gana tras perder el mapa 1: 9,6 % (n=6 003); pierde tras ganarlo: 29,6 % (n=3 538) |
+| Draft, talentos | n/d (la simulación automática no los registra / el motor no los expone) |
+
+El 10-25 % de T1 es una referencia, no un objetivo: con n=80 el IC (3,5-15,4) no permite
+afirmar que esté fuera, y se lee por perfiles. Que ninguna carrera de la muestra gane algo
+no lo hace imposible: hay que mirar el IC.
+
+Estrategias (misma semilla, n=80): ninguna es DOMINANTE. `hands`, `grind` y `recovery` bajan
+el overall máximo unos 2 puntos frente a `balanced` (delta emparejado con IC95 que excluye 0);
+`collective` suma +0,9 títulos (IC 0,3-1,5). Elegir la oferta de mayor tier es SIN IMPACTO
+(0/80 semillas cambian: la mejor pagada ya es la de mayor tier); quedarse en el tier actual
+cuesta el T1 (−7,5 puntos, IC −13,3 a −1,7). Desconectar (MIND) es SIN IMPACTO (20/80
+semillas cambian). Firmar todos los acuerdos (ECON): sin efecto concluyente en las
+ganancias (+49,8 k, IC95 −8,6 a +108 k, n=80). EXTREMO: `competition` deja una carrera con overall 99.
+
+Manager (3 semillas × 12 temporadas, n=36 temporadas por celda): reproduce el veredicto de
+MGR-05. weu-T2 acaba con caja de −0,64 a −1,06 M y en negativo el 67-81 % de las temporadas;
+la T3 ficticia, −0,68 a −0,73 M y en negativo el 92 %; ambas terminan 34-35.º. weu-T1 nunca
+entra en negativo (caja final 5,5-8,2 M). Plantillas válidas en todas las temporadas.
+
+65e3522 (antes de MIND-01) → HEAD, `--quick`: 0 métricas concluyentes de 218 (38 n/d: lo
+que no existía antes). Con n=40 los cambios de MIND/ECON/LEGACY no se distinguen del ruido.
+
+Límites: carreras cortadas en 16 temporadas (no ven el final de carrera); el mundo de cada
+carrera es independiente; `rk.titles` guarda 20 títulos por equipo (se cuenta año a año);
+las series de una carrera no son independientes, así que el IC de series ganadas es optimista.
+
+#### Paso B: decisión
+
+En este ciclo no se cambian parámetros: ningún hallazgo cumple a la vez «evidencia
+concluyente» y «dirección de ajuste inequívoca sin dificultad artificial». Hallazgos (perfil
+completo, n=80 carreras salvo que se indique) y la acción propuesta, cada una como ticket aparte:
+
+1. **hands/grind/recovery frente a balanced**: overall máximo −2,1 [−3,2, −1,0], −2,1
+   [−3,3, −0,9] y −2,0 [−3,2, −0,7] (delta emparejado); hands además −40 k de ganancias [−77 k,
+   −3 k]. Esa métrica no capta su compromiso de fatiga y moral. → BAL-02: entrenamiento
+   multi-perfil con `--seeds 200` y métricas de fatiga y moral.
+2. **collective**: +0,875 títulos [0,28, 1,47], en el límite con n=80. → dentro de BAL-02.
+3. **Manager T2/T3**: en negativo el 66,7-80,6 % (T2) y el 91,7 % (T3 ficticio) de las
+   temporadas, caja final de −0,64 a −1,06 M, ranking final 34,3-35 (n=36 temporadas por
+   celda). Es estructural: faltan ingresos base, no un parámetro. → BAL-03: ingresos base del
+   manager T2/T3.
+4. **Ofertas sin tensión entre salario y tier**: elegir la de mayor tier no cambia ninguna de
+   las 80 semillas (la mejor pagada ya es la de mayor tier); quedarse en el tier actual cuesta
+   T1 −7,5 puntos [−13,3, −1,7] y −47,8 k de ganancias. SIN IMPACTO por diseño. → ticket de
+   mercado: ofertas con tensión entre salario y tier.
+5. **Desconectar (MIND)**: SIN IMPACTO, cambian 20 de 80 semillas y todos los deltas quedan
+   dentro del ruido. Por diseño; sin acción.
+6. **Deflación de premios**: en 15 años, premios T3 ×0,57 y T2 ×0,83, mientras el salario NPC
+   de T2 sube ×1,45 (n=80 mundos). → ticket aparte: localizar el origen y revisarlo.
+7. **rankEnd del manager T1**: acaba 19,3-25.º de media con 15,7-18 títulos (n=3 semillas).
+   → verificar la semántica de rankEnd antes de usarla como métrica.
+8. **EXTREMO**: el plan competition deja una carrera con overall 99 (umbral 98). → dentro de
+   BAL-02.
+9. **Perfiles a vigilar (IC solapados, no concluyentes)**: leader 0/15 en T1, offlane 0/16,
+   weu 0/14; potencial alto 17,4 % [7-37,1] frente a bajo 3,7 % [0,7-18,3]. → medir con
+   `--seeds 200` antes de tocar nada.
+
+65e3522 → HEAD da 0 concluyentes con n=40 (`--quick`), mientras que progression-test, con
+n=360, sí ve el T1 inicial pasar del 6,1 % (antes de MIND-01) al 7,8 %. Para comparar versiones
+hace falta `--seeds 300` o más. El 10-25 % de T1 de los TARGETS sigue siendo una referencia,
+no un objetivo. Que una muestra tenga 0 TI ganados se lee con su IC, no como imposibilidad.
+
 ---
 
 ## Validaciones comprobadas
