@@ -133,6 +133,36 @@ presión por rivalidades 12 al año. No cambia la simulación de partidos. El bl
 «Próximo rival» del torneo muestra el historial directo, la revancha pendiente y los
 excompañeros. Los hechos anteriores a RIVAL-01 se registran sin titular. `node tools/rival-test.js`.
 
+**Estado mental** (MIND-01, `DCS.engine.mind`, tarjeta en Perfil): la motivación es la moral
+y la fatiga es la del plan de entrenamiento, que ahora suma 1,5 por torneo de calendario y
+se reduce a la mitad en pretemporada. Se añaden **confianza** y **estrés** (0-100), sin
+azar, que se mueven por:
+- **cada serie:** rachas, sorpresas y escenario grande;
+- **cada torneo cerrado:** resultado frente a lo esperado para el tier, presión de prensa
+  por encima de 50 y carga de calendario;
+- **conflictos de vestuario o club ya resueltos**;
+- **la pretemporada:** vuelta gradual a la base, más rápida con un plan con descanso.
+
+La resiliencia de la personalidad y la mentalidad escalan lo que duele (×0,6-1,4).
+Contra las espirales: con la confianza baja, perder resta menos; la confianza tiene un
+suelo de 15; los resilientes reaccionan a la 4.ª derrota seguida, y en pretemporada la
+moral hundida (< 45) recupera parte.
+
+Efectos: el nivel efectivo cambia entre -1,5 (estrés) y +1,0 (confianza, que además gana
+cada vez menos cerca de 95) y nada en la base (confianza 50, estrés ≤ 55); con un estrés
+≥ 75, cada torneo resta 2 de moral. El premio es menor que el castigo a propósito: con un
++1,5 simétrico, una carrera dominante de `baseline-test` se disparaba hasta 53 títulos y
+8 TI (espiral positiva). Decisión de carga: «Desconectar
+unos días», una vez por temporada en competición con estrés ≥ 50 o fatiga ≥ 35 (estrés
+-15, fatiga -10, forma -3).
+
+En partidas reales el efecto es suave: de -0,34 a +0,21 de nivel entre p5 y p95, con
+mediana -0,08. La progresión (`progression-test`) se movió dentro de las guardas: T1 inicial
+de 22/360 (6,1 %) a 28/360 (7,8 %), T2 de 45,3 % a 46,7 % y sin equipo de 26,9 % a 25,6 %,
+porque las malas rachas ya no se hunden sin remedio. `baseline-test` pasa de títulos
+mediana 1 / p90 2 / máx. 11 a 0 / 4 / 16, sin TI en ambos casos.
+`node tools/mind-test.js`.
+
 **Plan de entrenamiento** (FIX-04, `DCS.engine.progression`): la rutina semanal del
 año (ranked, scrims, mecánica, repeticiones, héroes, rivales, colectivo, descanso) se
 elige entre temporadas y persiste. Seis planes; cada hora cuesta energía, rinde con

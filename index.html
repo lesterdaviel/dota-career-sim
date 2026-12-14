@@ -9032,6 +9032,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     var lvl = player.overall;
     lvl += (player.form - 50) * 0.16;
     lvl += (player.morale - 55) * 0.07;
+    /* MIND-01: confianza y estrés, acotado a ±1,5 y neutro en el estado base */
+    if (DCS.engine.mind) lvl += DCS.engine.mind.edge(player);
     lvl += Math.min(6, player.experience * 0.035);
     if (team) lvl += (team.synergy - 55) * 0.05;
     if (player.flags && player.flags.provisional) lvl -= 1.5;
@@ -12447,6 +12449,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     p.fatigue = fx.fatigue;
     p.form = U.clamp(p.form + fx.form, 5, 98);
     p.morale = U.clamp(p.morale + fx.morale, 3, 100);
+    /* MIND-01: vacaciones y descanso del plan: el estado mental se recupera */
+    if (DCS.engine.mind) DCS.engine.mind.onPreseason(state, fx);
     if (team && fx.synergy) team.synergy = U.clamp(team.synergy + fx.synergy, 10, 96);
     /* HERO-01: parche del año, desgaste por desuso y horas de ranked/scrims/héroes */
     if (DCS.engine.heroes && DCS.engine.heroes.seasonTick) DCS.engine.heroes.seasonTick(state, TRAINING_PLANS[fx.plan], state.year);
@@ -12882,6 +12886,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         delta = { kind: 'bad', rep: -(Math.max(1, mag - 1)), morale: -mag, gap: gap };
       }
     }
+    /* MIND-01: confianza, estrés y rachas tras cada serie (sin rng) */
+    if (DCS.engine.mind && r.won !== null) DCS.engine.mind.onSeries(state, r.won === true, gap, (tpl && tpl.prestige) || live.prestige || 0);
 
     live.last = {
       stage: stage,
@@ -15912,6 +15918,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     }
     inst.chosen = opt.label;
     inst.chosenKey = opt.labelKey || ('events.' + (inst.pendingKey || inst.key || '') + '.opt' + optionIndex + '.label');
+    /* MIND-01: los conflictos de vestuario y club pesan en el estrés */
+    if (DCS.engine.mind) DCS.engine.mind.onEvent(state, inst.pendingKey || inst.key);
     var text = inst.outcomeKey && DCS.t
       ? DCS.t(inst.outcomeKey, inst.vars || {}, inst.outcome || '')
       : inst.outcome;
@@ -17086,6 +17094,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     state.season.oppLevels.push(record.avgOpp);
     state.season.tournaments.push(record);
     if (record.placement === 1 && record.kind !== 'qualifier') state.season.titles++;
+    /* MIND-01: expectativas, calendario y presión al cerrar el torneo */
+    if (DCS.engine.mind) DCS.engine.mind.onTournament(state, record);
     if (DCS.engine.inbox && DCS.engine.inbox.pushTournament) DCS.engine.inbox.pushTournament(state, record);
   }
 
@@ -20380,6 +20390,219 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
 </script>
 <script>
 /* ============================================================
+   ENGINE / MIND — estado mental del jugador (MIND-01)
+   ------------------------------------------------------------
+   Motivación = moral (ya existía) y fatiga = la del plan de
+   entrenamiento (ya existía, ahora también suma calendario). Nuevos:
+   confianza y estrés 0-100. Los mueven las series (rachas, sorpresas,
+   escenario grande), el cierre de cada torneo (expectativas del tier,
+   presión de prensa, carga), los conflictos de vestuario y la
+   pretemporada (vacaciones + descanso del plan). Sin rng.
+   Anti-espiral: perder con la confianza baja resta menos, suelo de
+   confianza 15, reacción de los resilientes a la 4.ª derrota seguida
+   y la pretemporada devuelve todo hacia la base (la moral hundida
+   también recupera parte). La resiliencia (personalidad + mentalidad)
+   escala lo que duele y lo rápido que se recupera.
+   Rendimiento: edge() suma -1,5..+1,5 al nivel efectivo; 0 en la base.
+   ============================================================ */
+(function (DCS) {
+  'use strict';
+  var U = DCS.util;
+  /* EDGE_UP < EDGE: el éxito ayuda menos de lo que hunde el estrés, para que
+     un equipo dominante no se dispare (medido con baseline-test) */
+  var BASE = { stress: 30, confidence: 50 }, EDGE = 1.5, EDGE_UP = 1, CONF_FLOOR = 15, LOG_MAX = 8;
+  var CONFLICT = { internal_conflict: 1, persona_clash: 1, contract_dispute: 1, bench_threat: 1, roster_tension: 1, coach_fired: 1, results_crisis: 1, bad_loss_fallout: 1 };
+  function cl(v) { return Math.round(U.clamp(v, 0, 100) * 10) / 10; }
+
+  function ensure(p) {
+    if (!p) return null;
+    if (!p.mind || typeof p.mind !== 'object') p.mind = {};
+    var m = p.mind;
+    if (typeof m.stress !== 'number') m.stress = BASE.stress;
+    if (typeof m.confidence !== 'number') m.confidence = BASE.confidence;
+    if (typeof m.streak !== 'number') m.streak = 0;
+    if (typeof m.load !== 'number') m.load = 0;
+    if (!Array.isArray(m.log)) m.log = [];
+    return m;
+  }
+  /* resiliencia diferenciada: personalidad (×0,85-1,15) y mentalidad */
+  function lossMul(p) {
+    var r = DCS.engine.persona ? DCS.engine.persona.moraleLossMul(p) : 1;
+    var ment = (p.attrs && p.attrs.ment) || 50;
+    return U.clamp(r * (1.15 - ment / 330), 0.6, 1.4);
+  }
+  function note(state, m, k, d) {
+    m.log.unshift({ y: state.year, k: k, s: Math.round((d && d.s) || 0), c: Math.round((d && d.c) || 0) });
+    if (m.log.length > LOG_MAX) m.log.length = LOG_MAX;
+  }
+
+  /** tras cada serie del protagonista */
+  function onSeries(state, won, gap, prestige) {
+    var p = state && state.player, m = ensure(p);
+    if (!m) return;
+    var big = prestige >= 7 ? 1.5 : 1, L = lossMul(p), c0 = m.confidence, s0 = m.stress;
+    if (won) {
+      /* rendimientos decrecientes: arriba del todo cuesta más ganar confianza
+         (evita la espiral positiva de un equipo dominante) */
+      var up = (2 + (gap >= 12 ? 2 : 0)) * U.clamp((95 - m.confidence) / 45, 0.15, 1);
+      m.confidence = cl(m.confidence + up);
+      m.stress = cl(m.stress - 1);
+      m.streak = m.streak > 0 ? m.streak + 1 : 1;
+      if (m.streak === 3 || m.streak === 6) note(state, m, 'winStreak', { c: m.confidence - c0, s: m.stress - s0 });
+    } else {
+      /* desde abajo se cae menos: no hay espiral */
+      var drop = 2 * L * big * (gap <= -12 ? 1.5 : 1) * U.clamp(m.confidence / 60, 0.35, 1.2);
+      m.confidence = Math.max(CONF_FLOOR, cl(m.confidence - drop));
+      m.stress = cl(m.stress + 1.5 * L * big);
+      m.streak = m.streak < 0 ? m.streak - 1 : -1;
+      if (m.streak === -4) {
+        var res = (p.persona && p.persona.resilience) || 50;
+        if (res >= 55) { m.confidence = cl(m.confidence + 3); note(state, m, 'rebound', { c: 3 }); }
+        else note(state, m, 'lossStreak', { c: m.confidence - c0, s: m.stress - s0 });
+      }
+    }
+  }
+
+  /** al cerrar cada torneo: expectativas, presión mediática y carga */
+  function onTournament(state, r) {
+    var p = state && state.player, m = ensure(p);
+    if (!m || !r) return;
+    var L = lossMul(p);
+    if (r.kind !== 'qualifier' && typeof r.placement === 'number') {
+      var team = DCS.engine.world.getTeam(state, r.teamId), tier = team ? team.tier : 3;
+      var frac = r.placement / Math.max(2, r.field || r.participants || 16);
+      var exp = (tier === 1 ? 0.35 : tier === 2 ? 0.5 : 0.6) + ((r.prestige || 0) >= 7 && tier > 1 ? 0.15 : 0);
+      if (r.placement === 1 || frac <= exp - 0.15) {
+        m.confidence = cl(m.confidence + 3); m.stress = cl(m.stress - 3);
+        note(state, m, 'aboveExp', { c: 3, s: -3 });
+      } else if (r.result === 'ELIMINATED_GROUPS' || frac >= exp + 0.2) {
+        var ds = 3 * L;
+        m.stress = cl(m.stress + ds);
+        note(state, m, 'belowExp', { s: ds });
+      }
+    }
+    var pr = state.media && typeof state.media.pressure === 'number' ? state.media.pressure : 0;
+    if (pr > 50) {
+      var dm = (pr - 50) * 0.06 * L;
+      m.stress = cl(m.stress + dm);
+      note(state, m, 'media', { s: dm });
+    }
+    /* calendario: cada torneo suma carga (la pretemporada la reduce a la mitad) */
+    m.load++;
+    p.fatigue = Math.min(100, Math.round(((p.fatigue || 0) + 1.5) * 10) / 10);
+    if (m.stress >= 75) {
+      p.morale = U.clamp(p.morale - 2, 3, 100);
+      note(state, m, 'burnout', { s: 0 });
+    }
+  }
+
+  /** eventos resueltos: los conflictos pesan */
+  function onEvent(state, key) {
+    var p = state && state.player, m = ensure(p);
+    if (!m || !CONFLICT[key]) return;
+    var ds = 4 * lossMul(p);
+    m.stress = cl(m.stress + ds);
+    note(state, m, 'conflict', { s: ds });
+  }
+
+  /** pretemporada: vacaciones y descanso del plan; vuelta gradual a la base */
+  function onPreseason(state, fx) {
+    var p = state && state.player, m = ensure(p);
+    if (!m) return;
+    var rest = U.clamp(1 + ((fx && fx.morale) || 0) / 10, 0.6, 1.6), L = lossMul(p);
+    var c0 = m.confidence, s0 = m.stress;
+    m.stress = cl(BASE.stress + (m.stress - BASE.stress) * U.clamp(0.55 * L / rest, 0.3, 0.8));
+    m.confidence = cl(BASE.confidence + (m.confidence - BASE.confidence) * 0.6);
+    m.streak = 0; m.load = 0;
+    if (p.morale < 45) p.morale = U.clamp(p.morale + (45 - p.morale) * 0.35 / L, 3, 100);
+    if (Math.abs(m.stress - s0) >= 1 || Math.abs(m.confidence - c0) >= 1) note(state, m, 'reset', { s: m.stress - s0, c: m.confidence - c0 });
+  }
+
+  /** efecto en el nivel efectivo (puntos), acotado y 0 en la base */
+  function edge(p) {
+    var m = p && p.mind;
+    if (!m) return 0;
+    var e = ((m.confidence || 50) - 50) * 0.025 - Math.max(0, (m.stress || 0) - 55) * 0.05;
+    return Math.round(U.clamp(e, -EDGE, EDGE_UP) * 100) / 100;
+  }
+
+  /* gestión de carga: desconectar unos días (una vez por temporada) */
+  function restInfo(state) {
+    var p = state && state.player, m = ensure(p);
+    if (!m) return { available: false, reason: 'none' };
+    if (!state.season || state.season.phase !== 'competition' || state.pending) return { available: false, reason: 'phase' };
+    if (m.rest === state.year) return { available: false, reason: 'used' };
+    if (m.stress < 50 && (p.fatigue || 0) < 35) return { available: false, reason: 'fine' };
+    return { available: true };
+  }
+  function rest(state) {
+    var info = restInfo(state);
+    if (!info.available) return { ok: false, reason: info.reason };
+    var p = state.player, m = p.mind, s0 = m.stress;
+    m.stress = cl(m.stress - 15);
+    p.fatigue = Math.max(0, Math.round(((p.fatigue || 0) - 10) * 10) / 10);
+    p.form = U.clamp(p.form - 3, 5, 98);
+    m.rest = state.year;
+    note(state, m, 'rest', { s: m.stress - s0 });
+    return { ok: true };
+  }
+
+  function view(state) {
+    var p = state && state.player, m = ensure(p);
+    if (!m) return null;
+    return {
+      stress: Math.round(m.stress), confidence: Math.round(m.confidence), motivation: Math.round(p.morale),
+      fatigue: Math.round(p.fatigue || 0), edge: edge(p), streak: m.streak,
+      log: m.log.slice(0, 5), rest: restInfo(state)
+    };
+  }
+
+  DCS.engine = DCS.engine || {};
+  DCS.engine.mind = {
+    BASE: BASE, EDGE: EDGE, EDGE_UP: EDGE_UP, CONF_FLOOR: CONF_FLOOR,
+    ensure: ensure, lossMul: lossMul, onSeries: onSeries, onTournament: onTournament, onEvent: onEvent,
+    onPreseason: onPreseason, edge: edge, restInfo: restInfo, rest: rest, view: view
+  };
+
+  if (DCS.i18n && DCS.i18n.catalogs) {
+    var MIND_I18N = {
+      es: {
+        title: 'Estado mental', sub: 'Cambia poco a poco y siempre se recupera: rachas, expectativas, presión, conflictos y descanso.',
+        confidence: 'Confianza', confidenceHint: 'Sube con las victorias y los torneos por encima de lo esperado; con la confianza baja, perder duele menos.',
+        stress: 'Estrés', stressHint: 'Lo suben las derrotas en escenarios grandes, la prensa y los conflictos. Por encima de 55 resta nivel; por encima de 75 te quema la moral.',
+        motivation: 'Motivación', motivationHint: 'Tu moral: pesa en el rendimiento y en el desarrollo.',
+        fatigue: 'Fatiga', fatigueHint: 'Horas de entrenamiento y calendario. Se reduce a la mitad en pretemporada.',
+        edge: 'Efecto en tu nivel: {{v}}', edgeNone: 'Sin efecto en tu nivel ahora mismo.',
+        recent: 'Últimos cambios', none: 'Todavía nada destacable.',
+        restBtn: 'Desconectar unos días', restHint: 'Una vez por temporada: estrés -15 y fatiga -10, pero pierdes algo de ritmo (forma -3).',
+        restWhy: { phase: 'Solo durante la competición, sin nada pendiente.', used: 'Ya desconectaste esta temporada.', fine: 'Ahora no lo necesitas (estrés y fatiga bajos).', none: '' },
+        restDone: 'Desconectas unos días: el estrés baja y la cabeza se despeja.',
+        log: { winStreak: 'Racha de victorias: la confianza crece', lossStreak: 'Racha de derrotas: cuesta levantar cabeza', rebound: 'Reaccionas a la mala racha: te rehaces',
+          aboveExp: 'Torneo por encima de lo esperado', belowExp: 'Torneo por debajo de lo esperado', media: 'La presión de la prensa se nota',
+          conflict: 'Un conflicto en el club te pasa factura', burnout: 'El estrés te quema: la moral cae', reset: 'Pretemporada: vuelves a tu punto de partida', rest: 'Desconectas unos días' }
+      },
+      en: {
+        title: 'Mental state', sub: 'It shifts little by little and always recovers: streaks, expectations, pressure, conflicts and rest.',
+        confidence: 'Confidence', confidenceHint: 'Rises with wins and tournaments above expectations; when confidence is low, losing hurts less.',
+        stress: 'Stress', stressHint: 'Big-stage losses, the press and conflicts raise it. Above 55 it costs level; above 75 it burns your morale.',
+        motivation: 'Motivation', motivationHint: 'Your morale: it weighs on performance and development.',
+        fatigue: 'Fatigue', fatigueHint: 'Training hours and the calendar. Halved in preseason.',
+        edge: 'Effect on your level: {{v}}', edgeNone: 'No effect on your level right now.',
+        recent: 'Recent changes', none: 'Nothing notable yet.',
+        restBtn: 'Switch off for a few days', restHint: 'Once per season: stress -15 and fatigue -10, but you lose some rhythm (form -3).',
+        restWhy: { phase: 'Only during competition, with nothing pending.', used: 'You already switched off this season.', fine: 'You do not need it now (low stress and fatigue).', none: '' },
+        restDone: 'You switch off for a few days: stress drops and your head clears.',
+        log: { winStreak: 'Winning streak: confidence grows', lossStreak: 'Losing streak: hard to bounce back', rebound: 'You react to the bad run and recover',
+          aboveExp: 'Tournament above expectations', belowExp: 'Tournament below expectations', media: 'The press pressure is felt',
+          conflict: 'A club conflict takes its toll', burnout: 'Stress burns you out: morale drops', reset: 'Preseason: back to your baseline', rest: 'You switch off for a few days' }
+      }
+    };
+    ['es', 'en'].forEach(function (code) { if (DCS.i18n.catalogs[code]) DCS.i18n.catalogs[code].mind = MIND_I18N[code]; });
+  }
+})(window.DCS = window.DCS || {});
+</script>
+<script>
+/* ============================================================
    STATE / GAME — fachada única entre la interfaz y el motor
    ------------------------------------------------------------
    La UI no toca el motor directamente. Cada acción muta el estado
@@ -20681,6 +20904,17 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     mediaView: function () {
       return game.state && DCS.engine.media ? DCS.engine.media.view(game.state) : null;
     },
+    /** MIND-01: estado mental (lectura) y desconectar unos días (atómico) */
+    mindView: function () {
+      return game.state && DCS.engine.mind ? DCS.engine.mind.view(game.state) : null;
+    },
+    mindRest: function () {
+      if (!game.state || !DCS.engine.mind) return { ok: false, reason: 'none' };
+      var info = DCS.engine.mind.restInfo(game.state);
+      if (!info.available) return { ok: false, reason: info.reason };
+      return atomic(function (s) { return DCS.engine.mind.rest(s); });
+    },
+
     /** RIVAL-01: historial directo y excompañeros frente a una organización */
     rivalryWith: function (oppId) {
       return game.state && DCS.engine.media ? DCS.engine.media.rivalryWith(game.state, oppId) : null;
@@ -25393,8 +25627,37 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
 
     return head +
       '<div class="pf-main">' + attrsCard + pfSide(state) + '</div>' +
-      '<div class="grid grid-2">' + careerCard + stateCard + '</div>' + personaCard(p);
+      '<div class="grid grid-2">' + careerCard + stateCard + '</div>' + mindCard(DCS.game.mindView()) + personaCard(p);
   };
+
+  /* MIND-01: estado mental con sus causas y la decisión de descanso */
+  function mindCard(v) {
+    if (!v) return '';
+    var cell = function (k, val) {
+      return '<div><div class="kv"><span>' + c.esc(t('mind.' + k)) + '</span><span><b>' + c.esc(String(val)) + '</b>/100</span></div>' +
+        '<p class="small muted">' + c.esc(t('mind.' + k + 'Hint')) + '</p></div>';
+    };
+    var edgeTxt = v.edge ? t('mind.edge', { v: (v.edge > 0 ? '+' : '') + v.edge }) : t('mind.edgeNone');
+    var log = v.log.length
+      ? '<ul class="lines">' + v.log.map(function (x) {
+        var d = [];
+        if (x.c) d.push(t('mind.confidence') + ' ' + (x.c > 0 ? '+' : '') + x.c);
+        if (x.s) d.push(t('mind.stress') + ' ' + (x.s > 0 ? '+' : '') + x.s);
+        return '<li><b>' + c.esc(String(x.y)) + '</b> · ' + c.esc(t('mind.log.' + x.k)) + (d.length ? ' <span class="small muted">(' + c.esc(d.join(', ')) + ')</span>' : '') + '</li>';
+      }).join('') + '</ul>'
+      : '<p class="small muted">' + c.esc(t('mind.none')) + '</p>';
+    var restRow = v.rest.available
+      ? '<div class="row mt">' + c.btn(t('mind.restBtn'), 'mind-rest', { variant: 'ghost' }) + '</div><p class="small muted">' + c.esc(t('mind.restHint')) + '</p>'
+      : '<p class="small muted mt">' + c.esc(t('mind.restHint')) + ' ' + c.esc(t('mind.restWhy.' + v.rest.reason, null, '')) + '</p>';
+    return c.card({
+      title: t('mind.title'),
+      body: '<p class="small muted">' + c.esc(t('mind.sub')) + '</p>' +
+        '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">' +
+        cell('confidence', v.confidence) + cell('stress', v.stress) + cell('motivation', v.motivation) + cell('fatigue', v.fatigue) + '</div>' +
+        '<p class="mt"><b>' + c.esc(edgeTxt) + '</b></p>' +
+        '<h3 class="mt">' + c.esc(t('mind.recent')) + '</h3>' + log + restRow
+    });
+  }
 
   /* ---------------------------------------------------------
      UI-04 · piezas del perfil (solo lectura del estado)
@@ -28423,6 +28686,14 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
           if (app.openMail === value) app.openMail = null;
           app.render();
           return;
+
+        case 'mind-rest': {
+          /* MIND-01: desconectar unos días (una vez por temporada) */
+          var mr = DCS.game.mindRest();
+          app.toast(mr.ok ? DCS.t('mind.restDone') : DCS.t('mind.restWhy.' + mr.reason, null, ''));
+          app.render();
+          return;
+        }
 
         case 'inbox-action': {
           var parts = String(value || '').split('|');
