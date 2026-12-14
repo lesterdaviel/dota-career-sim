@@ -44,7 +44,7 @@ const READS = {
   'stats.averages': [7, 'lectura'],
   'stats.blank': [1, 'crea un acumulador local nuevo'],
   'heroes.preferredHeroes': [3, 'lectura (ensurePreferred perezosa y determinista; UI-03: héroe del dashboard; UI-04: perfil)'],
-  'heroes.portraitUrl': [5, 'texto (UI-04: protagonista y hero pool del perfil)'], 'heroes.portraitFallback': [5, 'texto (ídem)'], 'heroes.topThree': [3, 'lectura (UI-03: héroe más jugado; UI-04: perfil)'], 'heroes.get': [9, 'lectura'],
+  'heroes.portraitUrl': [6, 'texto (UI-04: protagonista y hero pool del perfil; UI-05: distribución de héroes)'], 'heroes.portraitFallback': [6, 'texto (ídem)'], 'heroes.topThree': [3, 'lectura (UI-03: héroe más jugado; UI-04: perfil)'], 'heroes.get': [10, 'lectura'],
   'heroes.poolList': [3, 'lectura (UI-04: perfil; HERO-01: ensurePool perezosa, idempotente, igual que la carga; DRAFT-01: opciones de héroe)'],
   'draft.draftAuthority': [2, 'lectura pura (DRAFT-01: capitán o propuesta; TAC-01: órdenes tácticas)'], 'heroes.poolProfile': [2, 'lectura (ídem; UI-04: perfil)'],
   'performance.axisAverages': [1, 'lectura pura (POS-01: nota y ejes en informes)'], 'performance.scoutProfile': [1, 'lectura pura (POS-01: scouting de posición)'],

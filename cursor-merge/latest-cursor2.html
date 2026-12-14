@@ -5585,6 +5585,57 @@ a { color: var(--ember); }
   .pf-radar { max-width: 360px; margin: 0 auto; }
 }
 @media (prefers-reduced-motion: reduce) { .pf-hero, .pf-shape { animation: none; } }
+
+/* ============================================================
+   UI-05 · HISTORIAL COMPETITIVO
+   ============================================================ */
+.hx-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-3); margin-bottom: var(--sp-4); }
+.hx-filter { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 150px; }
+.hx-filter span { font-size: var(--fz-label); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--text-3); }
+.hx-filter select { height: var(--h-control); padding: 0 var(--sp-3); color: var(--text); background: var(--panel-2);
+  border: 1px solid var(--line); border-radius: var(--radius-s); font: inherit; font-size: var(--fz-sm); max-width: 260px; }
+.hx-filter select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.hx-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-bottom: var(--sp-4); border-top: 1px solid var(--line-soft); }
+.hx-stat { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-3) var(--sp-3) var(--sp-3) 0; border-bottom: 1px solid var(--line-soft); }
+.hx-stat-k { font-size: var(--fz-label); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--text-3); }
+.hx-stat-v { font: var(--fw-bold) var(--fz-stat)/1.2 var(--mono); font-variant-numeric: tabular-nums; }
+.hx-stat-d { font-size: var(--fz-meta); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.hx-wrap { max-height: 70vh; overflow: auto; }
+.hx-tbl thead th { position: sticky; top: 0; z-index: var(--z-raised); background: var(--panel-2); }
+.hx-tbl tbody tr:nth-child(even) { background: rgba(0, 0, 0, .18); }
+.hx-tbl tbody tr { box-shadow: inset var(--bw-state) 0 0 var(--red); }
+.hx-tbl tbody tr.is-win { box-shadow: inset var(--bw-state) 0 0 var(--teal); }
+@media (hover: hover) and (pointer: fine) { .hx-tbl tbody tr:hover { background: rgba(255, 255, 255, .045); } }
+.hx-tbl td.num, .hx-tbl th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.hx-tbl td small { display: block; }
+.hx-sort { all: unset; cursor: pointer; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; }
+.hx-sort:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.hx-tour { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.hx-res { font-weight: var(--fw-bold); }
+.hx-res.is-w { color: var(--win-text); }
+.hx-res.is-l { color: var(--loss-text); }
+.hx-maps { display: inline-flex; gap: 3px; align-items: center; }
+.hx-maps i { width: 10px; height: 10px; display: block; background: var(--red); }
+.hx-maps i.is-w { background: var(--teal); }
+.hx-bar { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 140px; }
+.hx-bar .bar { flex: 1; }
+.hx-cmp td small { margin-left: var(--sp-2); font-variant-numeric: tabular-nums; }
+.hx-heroes { display: flex; flex-direction: column; gap: var(--sp-2); }
+.hx-hero { display: grid; grid-template-columns: 48px minmax(90px, 160px) minmax(0, 1fr) 40px 56px; gap: var(--sp-3); align-items: center; font-size: var(--fz-sm); }
+.hx-hero img { width: 48px; height: 27px; object-fit: cover; border-radius: var(--radius-s); }
+.hx-hero-n { min-width: 0; overflow-wrap: anywhere; }
+.hx-hero-bar { height: 8px; background: var(--line-soft); }
+.hx-hero-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--copper-2), var(--copper)); }
+.hx-hero .num { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.hx-hero:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+@media (max-width: 768px) {
+  .hx-filter { flex: 1 1 140px; min-width: 0; }
+  .hx-filter select { max-width: none; width: 100%; }
+  .hx-wrap { max-height: none; }
+  .hx-tour { flex-wrap: wrap; justify-content: flex-end; text-align: right; }
+  .hx-hero { grid-template-columns: 40px minmax(0, 1fr) 36px 52px; }
+  .hx-hero-bar { display: none; }
+}
 </style>
 </head>
 <body>
@@ -22154,6 +22205,44 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   if (DCS.i18n && DCS.i18n.catalogs) {
     ['es', 'en'].forEach(function (code) { if (DCS.i18n.catalogs[code]) DCS.i18n.catalogs[code].pf = PF_I18N[code]; });
   }
+  /* UI-05 · historial competitivo */
+  var HX_I18N = {
+    es: {
+      tab: 'Historial', title: 'Historial competitivo', sub: 'Cada serie oficial de tu carrera, con su torneo, rival y marcador.',
+      caption: 'Series oficiales filtradas', filters: 'Filtros del historial', all: 'Todos', clear: 'Quitar filtros',
+      season: 'Temporada', team: 'Equipo', tournament: 'Torneo', result: 'Resultado', rival: 'Rival', mapsCol: 'Mapas',
+      wins: 'Victorias', losses: 'Derrotas', win: 'Victoria', loss: 'Derrota', mapN: 'Mapa {{n}}',
+      series: 'Series', maps: 'Mapas', mmrNet: 'MMR neto', ofN: '{{pct}} de {{n}}',
+      noMatch: 'Ninguna serie cumple estos filtros.', empty: 'Todavía no has jugado ninguna serie oficial.',
+      noLog: 'Tus temporadas guardadas no conservan el detalle serie a serie (partida antigua); se muestran los agregados.',
+      granularity: 'Detalle guardado por serie: torneo, fase, rival, formato, marcador, mapas y MMR. El héroe y el KDA solo existen agregados (por héroe en la carrera y por temporada), así que no aparecen por serie.',
+      mmrTitle: 'MMR serie a serie', mmrSub: 'MMR tras cada una de las {{n}} series del filtro.',
+      compareTitle: 'Comparación de temporadas', compareSub: 'Temporadas cerradas: victorias sobre lo jugado, rating y valoración final.',
+      mapWr: 'Win rate de mapas', seriesWr: 'Win rate de series',
+      heroTitle: 'Distribución de héroes', heroSub: '{{n}} héroes en {{maps}} mapas oficiales de carrera.',
+      heroTip: '{{maps}} mapas ({{share}}) · {{w}} V – {{l}} D',
+      stage: { LEAGUE: 'Liga', GROUP_STAGE: 'Fase de grupos', PLAYOFFS: 'Playoffs', UPPER: 'Cuadro superior', LOWER: 'Cuadro inferior', FINAL: 'Final', GRAND_FINAL: 'Gran final', QUALIFIER: 'Clasificatorio' }
+    },
+    en: {
+      tab: 'History', title: 'Competitive history', sub: 'Every official series of your career, with its tournament, opponent and score.',
+      caption: 'Filtered official series', filters: 'History filters', all: 'All', clear: 'Clear filters',
+      season: 'Season', team: 'Team', tournament: 'Tournament', result: 'Result', rival: 'Opponent', mapsCol: 'Maps',
+      wins: 'Wins', losses: 'Losses', win: 'Win', loss: 'Loss', mapN: 'Map {{n}}',
+      series: 'Series', maps: 'Maps', mmrNet: 'Net MMR', ofN: '{{pct}} of {{n}}',
+      noMatch: 'No series match these filters.', empty: 'You have not played an official series yet.',
+      noLog: 'Your saved seasons do not keep series-by-series detail (old save); aggregates are shown.',
+      granularity: 'Saved per series: tournament, stage, opponent, format, score, maps and MMR. Hero and KDA only exist as aggregates (per hero over the career and per season), so they are not shown per series.',
+      mmrTitle: 'MMR series by series', mmrSub: 'MMR after each of the {{n}} filtered series.',
+      compareTitle: 'Season comparison', compareSub: 'Closed seasons: wins over played, rating and final overall.',
+      mapWr: 'Map win rate', seriesWr: 'Series win rate',
+      heroTitle: 'Hero distribution', heroSub: '{{n}} heroes over {{maps}} official career maps.',
+      heroTip: '{{maps}} maps ({{share}}) · {{w}} W – {{l}} L',
+      stage: { LEAGUE: 'League', GROUP_STAGE: 'Group stage', PLAYOFFS: 'Playoffs', UPPER: 'Upper bracket', LOWER: 'Lower bracket', FINAL: 'Final', GRAND_FINAL: 'Grand final', QUALIFIER: 'Qualifier' }
+    }
+  };
+  if (DCS.i18n && DCS.i18n.catalogs) {
+    ['es', 'en'].forEach(function (code) { if (DCS.i18n.catalogs[code]) DCS.i18n.catalogs[code].hx = HX_I18N[code]; });
+  }
 
   /* próximo evento real: torneo en juego o primera etapa pendiente del calendario */
   function cxNextEvent(state) {
@@ -24882,6 +24971,196 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     return c.card({ title: t('decisions.history.title'), body: body });
   }
 
+  /* ---------------------------------------------------------
+     UI-05 · HISTORIAL COMPETITIVO (solo lectura del estado)
+     Granularidad real guardada: SERIE (torneo.log: fase, rival,
+     formato, marcador, mapas "WLW", delta y MMR resultante),
+     TORNEO (puesto, mapas G–P, rating, premio) y TEMPORADA (acc,
+     rating, MMR/valoración final). Por serie NO hay héroe ni KDA:
+     no se muestran ni se filtran; los héroes salen del agregado
+     de carrera (career.heroStats). Nada se inventa ni se guarda.
+     --------------------------------------------------------- */
+  function hxSeasons(state) {
+    var out = (state.history || []).map(function (h) { return { year: h.year, rec: h, tours: h.tournaments || [], current: false }; });
+    /* Temporada en curso: solo torneos de ESTE año. En pretemporada
+       season.tournaments aún conserva los del año cerrado, que ya están en
+       history: contarlos otra vez duplicaría series. */
+    var s = state.season;
+    var cur = s && s.tournaments ? s.tournaments.filter(function (tr) { return tr.year == null || tr.year === state.year; }) : [];
+    if (cur.length && !(state.history || []).some(function (h) { return h.year === state.year; })) {
+      out.push({ year: state.year, rec: null, tours: cur, current: true });
+    }
+    return out;
+  }
+  /** Filas de serie en orden cronológico (order) — exportado para el test. */
+  S.historyRows = function (state) {
+    var rows = [], order = 0;
+    hxSeasons(state).forEach(function (se) {
+      se.tours.forEach(function (tr, ti) {
+        (tr.log || []).forEach(function (l, li) {
+          rows.push({
+            order: order++, year: se.year, current: se.current,
+            tourKey: se.year + '|' + (tr.id || ti), tourName: tr.name || '—', kind: tr.kind || null, level: tr.level || null,
+            stage: l.stage || null, teamId: tr.teamId || null, teamName: tr.teamName || null,
+            oppId: l.oppId || (l.opp && l.opp.id) || null, oppName: (l.opp && l.opp.name) || l.oppId || '—',
+            fmt: l.fmt || null, w: Number(l.w) || 0, l: Number(l.l) || 0, won: !!l.won, maps: typeof l.maps === 'string' ? l.maps : '',
+            mmrDelta: typeof l.mmrDelta === 'number' ? l.mmrDelta : null, mmrAfter: typeof l.mmrAfter === 'number' ? l.mmrAfter : null
+          });
+        });
+      });
+    });
+    return rows;
+  };
+  S.historyFilter = function (rows, v) {
+    v = v || {};
+    return rows.filter(function (r) {
+      return (!v.season || String(r.year) === String(v.season)) && (!v.team || r.teamName === v.team) &&
+        (!v.tour || r.tourKey === v.tour) && (!v.result || (v.result === 'win' ? r.won : !r.won));
+    });
+  };
+  S.historySort = function (rows, sort, dir) {
+    var d = dir === 1 ? 1 : -1;
+    var key = {
+      date: function (r) { return r.order; }, mmr: function (r) { return r.mmrDelta == null ? -Infinity : r.mmrDelta; },
+      opp: function (r) { return String(r.oppName).toLowerCase(); }, result: function (r) { return (r.won ? 1 : 0) * 100 + (r.w - r.l); },
+      tour: function (r) { return String(r.tourName).toLowerCase(); }
+    }[sort] || function (r) { return r.order; };
+    return rows.slice().sort(function (a, b) {
+      var x = key(a), y = key(b);
+      return (x < y ? -1 : x > y ? 1 : 0) * d || (a.order - b.order) * d;
+    });
+  };
+
+  function hxSelect(key, label, current, opts) {
+    return '<label class="hx-filter"><span>' + c.esc(label) + '</span><select data-action="hist-filter" data-key="' + key + '">' +
+      '<option value="">' + c.esc(t('hx.all')) + '</option>' + opts.map(function (o) {
+        return '<option value="' + c.esc(o[0]) + '"' + (String(current) === String(o[0]) ? ' selected' : '') + '>' + c.esc(o[1]) + '</option>';
+      }).join('') + '</select></label>';
+  }
+  function hxStage(st) {
+    if (!st) return '—';
+    var k = 'hx.stage.' + st, v = t(k, null, '');
+    return v && v !== k ? v : st.replace(/_/g, ' ').toLowerCase();
+  }
+  function hxMapsCell(m) {
+    if (!m) return '—';
+    var tip = m.split('').map(function (ch, i) { return t('hx.mapN', { n: i + 1 }) + ': ' + (ch === 'W' ? t('hx.win') : t('hx.loss')); }).join(' · ');
+    return '<span class="hx-maps" tabindex="0" data-tip="' + c.esc(tip) + '" aria-label="' + c.esc(tip) + '">' +
+      m.split('').map(function (ch) { return '<i class="' + (ch === 'W' ? 'is-w' : 'is-l') + '" aria-hidden="true"></i>'; }).join('') + '</span>';
+  }
+
+  S.competitiveHistory = function (state, view) {
+    view = view || { sort: 'date', dir: -1 };
+    var all = S.historyRows(state);
+    var seasons = hxSeasons(state);
+    if (!all.length) {
+      return c.card({ title: t('hx.title'), body: c.empty(t(seasons.length ? 'hx.noLog' : 'hx.empty')) }) + hxSeasonCompare(state, seasons) + hxHeroes(state);
+    }
+    var rows = S.historyFilter(all, view);
+    /* opciones solo con valores presentes en los datos */
+    var uniq = function (f) { var seen = {}, out = []; all.forEach(function (r) { var k = f(r); if (k && !seen[k[0]]) { seen[k[0]] = 1; out.push(k); } }); return out; };
+    var filters = '<div class="hx-filters" role="group" aria-label="' + c.esc(t('hx.filters')) + '">' +
+      hxSelect('season', t('hx.season'), view.season, uniq(function (r) { return [String(r.year), String(r.year)]; }).reverse()) +
+      hxSelect('team', t('hx.team'), view.team, uniq(function (r) { return r.teamName ? [r.teamName, r.teamName] : null; })) +
+      hxSelect('tour', t('hx.tournament'), view.tour, uniq(function (r) { return [r.tourKey, r.tourName]; }).reverse()) +
+      hxSelect('result', t('hx.result'), view.result, [['win', t('hx.wins')], ['loss', t('hx.losses')]]) +
+      ((view.season || view.team || view.tour || view.result) ? c.btn(c.esc(t('hx.clear')), 'hist-filter', { value: 'reset:', variant: 'ghost' }) : '') +
+      '</div>';
+
+    /* resumen del filtro: denominadores explícitos */
+    var sw = 0, mw = 0, ml = 0;
+    rows.forEach(function (r) { if (r.won) sw++; mw += r.w; ml += r.l; });
+    var pct = function (a, b) { return b ? fmt.pct(a / b) : '—'; };
+    var summary = '<div class="hx-sum">' +
+      hxStat(t('hx.series'), sw + '–' + (rows.length - sw), t('hx.ofN', { pct: pct(sw, rows.length), n: rows.length })) +
+      hxStat(t('hx.maps'), mw + '–' + ml, t('hx.ofN', { pct: pct(mw, mw + ml), n: mw + ml })) +
+      hxStat(t('hx.mmrNet'), (function () { var d = 0, any = false; rows.forEach(function (r) { if (r.mmrDelta != null) { d += r.mmrDelta; any = true; } }); return any ? fmt.signed(d) : '—'; })()) +
+      '</div>';
+
+    var sorted = S.historySort(rows, view.sort, view.dir);
+    var th = function (key, label, cls) {
+      var on = view.sort === key;
+      return '<th scope="col"' + (cls ? ' class="' + cls + '"' : '') + ' aria-sort="' + (on ? (view.dir === 1 ? 'ascending' : 'descending') : 'none') + '">' +
+        '<button type="button" class="hx-sort" data-action="hist-sort" data-value="' + key + '">' + c.esc(label) +
+        '<span aria-hidden="true">' + (on ? (view.dir === 1 ? ' ▲' : ' ▼') : '') + '</span></button></th>';
+    };
+    var body = sorted.map(function (r) {
+      return '<tr class="' + (r.won ? 'is-win' : 'is-loss') + '">' +
+        '<td data-label="' + c.esc(t('hx.season')) + '" class="num">' + r.year + '</td>' +
+        '<td data-label="' + c.esc(t('hx.tournament')) + '"><span class="hx-tour">' + (r.level ? c.levelBadge(r.level) : '') + '<span>' + c.esc(r.tourName) + '</span></span>' +
+          '<small class="muted">' + c.esc(hxStage(r.stage)) + (r.fmt ? ' · ' + c.esc(String(r.fmt).toUpperCase()) : '') + '</small></td>' +
+        '<td data-label="' + c.esc(t('hx.team')) + '">' + (r.teamName ? c.teamMark({ id: r.teamId, name: r.teamName }, 'sm') : '—') + '</td>' +
+        '<td data-label="' + c.esc(t('hx.rival')) + '">' + c.teamMark({ id: r.oppId, name: r.oppName }, 'sm') + '</td>' +
+        '<td data-label="' + c.esc(t('hx.result')) + '"><span class="hx-res ' + (r.won ? 'is-w' : 'is-l') + '">' + c.esc(r.won ? t('hx.win') : t('hx.loss')) + '</span> <b class="num">' + r.w + '–' + r.l + '</b></td>' +
+        '<td data-label="' + c.esc(t('hx.mapsCol')) + '">' + hxMapsCell(r.maps) + '</td>' +
+        '<td data-label="MMR" class="num">' + (r.mmrDelta == null ? '—' : '<span class="' + (r.mmrDelta >= 0 ? 'good' : 'bad') + '">' + fmt.signed(r.mmrDelta) + '</span>') +
+          (r.mmrAfter == null ? '' : '<small class="muted"> ' + fmt.mmr(r.mmrAfter) + '</small>') + '</td></tr>';
+    }).join('');
+    var table = rows.length
+      ? '<div class="table-wrap hx-wrap"><table class="tbl hx-tbl"><caption class="bx-sr">' + c.esc(t('hx.caption')) + '</caption><thead><tr>' +
+        th('date', t('hx.season'), 'num') + th('tour', t('hx.tournament')) + '<th scope="col">' + c.esc(t('hx.team')) + '</th>' + th('opp', t('hx.rival')) +
+        th('result', t('hx.result')) + '<th scope="col">' + c.esc(t('hx.mapsCol')) + '</th>' + th('mmr', 'MMR', 'num') +
+        '</tr></thead><tbody>' + body + '</tbody></table></div>'
+      : c.empty(t('hx.noMatch'));
+
+    /* evolución de MMR serie a serie (filas filtradas, orden cronológico) */
+    var lastY = null;
+    var line = rows.filter(function (r) { return r.mmrAfter != null; }).map(function (r) {
+      var lab = r.year !== lastY ? String(r.year) : ''; lastY = r.year;   /* año solo en su primera serie */
+      return { label: lab, value: r.mmrAfter };
+    });
+    var mmrCard = line.length >= 2 ? c.card({ title: t('hx.mmrTitle'), subtitle: t('hx.mmrSub', { n: line.length }), body: ch().sparkline(line, { color: '#4d9dff' }) }) : '';
+
+    return c.card({ title: t('hx.title'), subtitle: t('hx.sub'), meta: c.badge(rows.length + ' / ' + all.length, 'info'),
+      body: filters + summary + table + '<p class="muted small mt">' + c.esc(t('hx.granularity')) + '</p>' }) +
+      mmrCard + hxSeasonCompare(state, seasons) + hxHeroes(state);
+  };
+
+  function hxStat(k, v, sub) {
+    return '<div class="hx-stat"><span class="hx-stat-k">' + c.esc(k) + '</span><span class="hx-stat-v">' + v + '</span>' +
+      (sub ? '<span class="hx-stat-d">' + c.esc(sub) + '</span>' : '') + '</div>';
+  }
+
+  /* Comparación de temporadas cerradas: win rate de mapas y series (con
+     denominadores), rating y valoración final. */
+  function hxSeasonCompare(state, seasons) {
+    var closed = seasons.filter(function (s) { return s.rec; });
+    if (!closed.length) return '';
+    var rows = closed.slice().reverse().map(function (s) {
+      var h = s.rec, a = h.acc || {}, maps = a.maps || 0, wins = a.wins || 0, sp = h.seriesPlayed || 0, swn = h.seriesWon || 0;
+      var mwr = maps ? wins / maps : null, swr = sp ? swn / sp : null;
+      var cell = function (v, n, num) {
+        return v == null ? '<span class="muted">—</span>' : '<span class="hx-bar">' + c.bar(Math.round(v * 100), 100, v >= .5 ? 'hi' : (v >= .4 ? 'mid' : 'lo')) +
+          '<b class="num">' + fmt.pct(v) + '</b></span><small class="muted">' + num + '/' + n + '</small>';
+      };
+      return [String(h.year), h.teamName && h.teamName !== 'Sin equipo' ? c.esc(h.teamName) : '<span class="muted">' + c.esc(c.historyTeamLabel(h)) + '</span>',
+        cell(mwr, maps, wins), cell(swr, sp, swn), h.rating == null ? '—' : c.ratingChip(h.rating), '<span class="num">' + h.overallEnd + '</span>'];
+    });
+    return c.card({ title: t('hx.compareTitle'), subtitle: t('hx.compareSub'),
+      body: c.table([t('hx.season'), t('hx.team'), t('hx.mapWr'), t('hx.seriesWr'), t('pf.colRating'), t('pf.colOverall')], rows, { className: 'hx-cmp' }) });
+  }
+
+  /* Distribución de héroes (agregado de carrera, career.heroStats). */
+  function hxHeroes(state) {
+    var H = DCS.engine.heroes, bag = (state.career && state.career.heroStats) || {};
+    var list = Object.keys(bag).map(function (id) { return { id: Number(id), s: bag[id] }; })
+      .filter(function (x) { return x.s && x.s.maps > 0; })
+      .sort(function (a, b) { return b.s.maps - a.s.maps || a.id - b.id; });
+    if (!list.length) return '';
+    var total = list.reduce(function (n, x) { return n + x.s.maps; }, 0);
+    var top = list.slice(0, 8), maxMaps = top[0].s.maps;
+    return c.card({ title: t('hx.heroTitle'), subtitle: t('hx.heroSub', { n: list.length, maps: total }),
+      body: '<div class="hx-heroes">' + top.map(function (x) {
+        var hero = H && H.get(x.id), name = hero ? hero.localized_name : ('#' + x.id), wr = x.s.wins / x.s.maps;
+        return '<div class="hx-hero" data-tip="' + c.esc(t('hx.heroTip', { maps: x.s.maps, w: x.s.wins, l: x.s.losses, share: fmt.pct(x.s.maps / total) })) + '" tabindex="0">' +
+          (hero ? '<img src="' + c.esc(H.portraitUrl(hero)) + '" alt="" width="48" height="27" loading="lazy" decoding="async" data-fallback="' + c.esc(H.portraitFallback(hero)) +
+            '" onerror="this.onerror=null;this.src=this.dataset.fallback">' : '<span></span>') +
+          '<span class="hx-hero-n">' + c.esc(name) + '</span>' +
+          '<span class="hx-hero-bar"><i style="width:' + (x.s.maps / maxMaps * 100).toFixed(1) + '%"></i></span>' +
+          '<span class="num">' + x.s.maps + '</span><span class="num ' + (wr >= .5 ? 'good' : 'bad') + '">' + fmt.pct(wr) + '</span></div>';
+      }).join('') + '</div>' });
+  }
+
   S.career = function (state, tab, openYear) {
     var p = state.player;
     var cr = state.career;
@@ -24897,9 +25176,12 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       trophyRoomCard(state) +
       c.tabs([
         { id: 'timeline', label: t('career.tabTimeline', null, 'Trayectoria') },
+        { id: 'history', label: t('hx.tab') },
         { id: 'totals', label: t('career.tabTotals', null, 'Totales') },
         { id: 'teams', label: t('career.tabTeams', null, 'Equipos') }
       ], tab, 'tab-career');
+
+    if (tab === 'history') return head + S.competitiveHistory(state, DCS.ui.app.histView);
 
     if (tab === 'totals') {
       var played = cr.rolesPlayed || {};
@@ -25658,6 +25940,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     openTourn: null,
     seasonIndex: null,
     rankView: { region: '', team: null, year: null },
+    histView: { season: '', team: '', tour: '', result: '', sort: 'date', dir: -1 },
     achFilter: 'all',
     achSort: 'tier',
     achOpen: null,
@@ -26574,6 +26857,21 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
           app.rankView.region = value || '';
           app.renderKeep(action, value);
           return;
+        /* UI-05: filtros y orden del historial competitivo (solo vista, no se guarda) */
+        case 'hist-filter': {
+          var hv = app.histView, cut = String(value || '').indexOf(':');
+          var hk = cut > 0 ? String(value).slice(0, cut) : '';
+          if (hk === 'reset') { app.histView = { season: '', team: '', tour: '', result: '', sort: 'date', dir: -1 }; }
+          else if (hk && Object.prototype.hasOwnProperty.call(hv, hk)) hv[hk] = String(value).slice(cut + 1);
+          app.renderKeep(action, value);
+          return;
+        }
+        case 'hist-sort': {
+          var hs = app.histView;
+          if (hs.sort === value) hs.dir = -hs.dir; else { hs.sort = value; hs.dir = value === 'date' || value === 'mmr' ? -1 : 1; }
+          app.renderKeep(action, value);
+          return;
+        }
         case 'rank-team':
           app.rankView.team = (app.rankView.team === value) ? null : value;
           app.renderKeep(action, value);
@@ -26927,6 +27225,11 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
           };
           mreader.onerror = function () { app.toast(DCS.t('save.load.corrupt')); };
           mreader.readAsText(inp.files[0]);
+          return;
+        }
+        /* UI-05: selects con data-action (filtros del historial) */
+        if (inp && inp.tagName === 'SELECT' && inp.getAttribute('data-action')) {
+          app.handle(inp.getAttribute('data-action'), inp.getAttribute('data-key') + ':' + inp.value);
           return;
         }
         if (!inp || inp.id !== 'dcs-import-file' || !inp.files || !inp.files[0]) return;

@@ -523,3 +523,36 @@ MMR, valoración) + las tres curvas existentes. **Trofeos**: títulos de `trophi
 
 Prueba: `node tools/profile-test.js` (nueva, avanzada, título inyectado en una copia, foco, ES/EN).
 Capturas: `design-demos/ui04-baseline/`.
+
+---
+
+## Addendum · UI-05 · Historial competitivo (14/12/2026)
+
+Nueva pestaña **Carrera › Historial** (`tab-career` = `history`); sin rutas nuevas. Solo lectura del estado.
+
+**Granularidad real** (auditada sobre el estado): el motor guarda por **serie** `torneo.log[]` = fase, rival,
+formato, marcador `w–l`, mapas (`"WLW"`), `mmrDelta` y `mmrAfter`; por **torneo** puesto, mapas G–P, rating y
+premio; por **temporada** `acc`, rating, MMR y valoración final. **No hay héroe ni KDA por serie** (solo
+agregados: `career.heroStats` por héroe y medias por temporada), así que la tabla no los muestra ni se puede
+filtrar por héroe. Nada se inventa.
+
+**Tabla** (`S.competitiveHistory`): temporada, torneo (nivel, fase, formato), equipo y rival con escudo
+(`c.teamMark`), resultado en color **y** texto, mapas como fichas con tooltip `[data-tip]`, delta y MMR
+resultante. Filas alternadas, filete de estado verde/rojo, hover con gate, cabecera pegajosa, scroll propio
+(máx. 70vh), cabeceras ordenables (`hist-sort`, `aria-sort`) por fecha, torneo, rival, resultado y MMR.
+≤768px colapsa a tarjetas (`data-label`). Sin paginación: una carrera completa son decenas o pocos
+centenares de series.
+
+**Filtros** (`hist-filter`, selects con `data-action`/`data-key`): temporada, equipo, torneo y resultado; las
+opciones salen solo de valores presentes. El estado vive en `app.histView` (vista, no se guarda).
+Resumen del filtro con **denominadores explícitos** (series y mapas G–P, % de N, MMR neto).
+
+**Gráficos SVG** (sin librerías): MMR serie a serie (`ch().sparkline`, año solo en su primera serie),
+comparación de temporadas cerradas (win rate de mapas y de series con `n/N`, rating y valoración),
+distribución de héroes (top 8 por mapas de carrera, win rate y cuota en tooltip).
+
+**Validación**: las filas suman exactamente `career.seriesPlayed/Won` y mapas `career.wins/losses`. En
+pretemporada `season.tournaments` aún conserva los torneos del año cerrado: solo se toman los del año en
+curso para no duplicar series. Guardados sin `log` muestran aviso y mantienen la comparación.
+
+Prueba: `node tools/history-test.js`. Capturas: `design-demos/ui05-baseline/`.
