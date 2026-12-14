@@ -556,3 +556,35 @@ pretemporada `season.tournaments` aún conserva los torneos del año cerrado: so
 curso para no duplicar series. Guardados sin `log` muestran aviso y mantienen la comparación.
 
 Prueba: `node tools/history-test.js`. Capturas: `design-demos/ui05-baseline/`.
+
+---
+
+## Addendum · UI-06 · Equipo, contratos y mercado (14/12/2026)
+
+Solo presentación. Las acciones (`accept-offer`, `reject-offer`, `negotiate-ask`, `decline-offers`,
+`wait-offers`) y la fachada (`acceptOfferAndMail`/`rejectOfferAndMail`) no cambian: un segundo envío sobre
+una oferta que ya no existe vuelve sin efecto (comprobado en el test). Ninguna regla económica cambia.
+
+**Equipo** (`S.team`): banda de identidad (reutiliza `.pf-hero` de UI-04) con escudo grande, nombre como `h1`,
+bandera y región, tier, expectativa y seis cifras: ranking mundial (`world.rankOf`), prestigio
+(reputación del club), calidad del roster, puntos, sinergia y recursos. **Colores de club**: el catálogo no
+los guarda; la luz ambiental usa el color del tier, no se inventan.
+
+**Plantilla**: una tarjeta por miembro en orden de posición 1→5 (`D.ROLE_LIST`): posición, nick, bandera
+(`countryCode`), nombre, valoración, edad y contrato (salario · años) con su estado. **Estado del contrato**:
+`contracts.yearsLeft` cuenta la temporada en curso cuando el contrato se firmó este año y, fuera del año de
+firma, las que quedan tras la actual; por eso el año de firma se muestra aparte («Firmado esta temporada»),
+0 = «Último año» y N = «N temporada(s) más tras esta». El potencial de los compañeros no se muestra (oculto).
+
+**Tu contrato**: salario anual y mensual, duración y año de firma, % de premios, cláusula si existe,
+expectativa, suplencia si aplica, bonus existentes y renovación: solo se anuncia si hay una oferta de
+renovación real en `state.offers` (con botón al mercado).
+
+**Mercado** (`offerCompareTable`, 2+ ofertas): club, región, tier, posición (aviso de cambio de rol), salario
+anual y mensual, duración, **total = salario × años**, condiciones (renovación, titular/suplente, prueba,
+cláusula, % de premios), reputación y expiración (`market.offerDaysLeft`, en rojo ≤7 días). Mejor salario
+y mejor total en dorado. Cifras tabulares; scroll horizontal propio en pantallas estrechas.
+
+Corrección: el catálogo ES traía `market.freeAgent` en inglés («Free Agent»).
+
+Prueba: `node tools/team-market-test.js`. Capturas: `design-demos/ui06-baseline/`.

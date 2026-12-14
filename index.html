@@ -1843,8 +1843,16 @@ a { color: var(--ember); }
 .ocmp-row.is-renewal { background: linear-gradient(90deg, rgba(31, 217, 176, .07), transparent 70%); }
 .ocmp-cell.mono { font-family: var(--mono); }
 .ocmp-team .team-mark-name { font-size: var(--fz-meta); }
+/* UI-06: comparación completa (10 columnas), cifras tabulares, mejor valor marcado */
+.ocmp--full .ocmp-head, .ocmp--full .ocmp-row {
+  grid-template-columns: minmax(150px, 1.4fr) 52px 64px 72px 104px 64px 92px minmax(170px, 1.4fr) 104px 88px; min-width: 1030px; }
+.ocmp-cell small { display: block; color: var(--text-3); font-size: var(--fz-label); }
+.ocmp-cell.is-best { color: var(--gold-text); font-weight: var(--fw-bold); }
+.ocmp-cond { color: var(--text-2); overflow-wrap: anywhere; }
+.ocmp-warn { color: var(--loss-text); font-weight: var(--fw-semibold); }
 @media (max-width: 640px) {
   .ocmp-head, .ocmp-row { grid-template-columns: minmax(130px, 1.4fr) 56px 64px 56px 78px 68px 60px; }
+  .ocmp--full .ocmp-head, .ocmp--full .ocmp-row { grid-template-columns: minmax(130px, 1.4fr) 48px 60px 64px 96px 60px 84px minmax(150px, 1.4fr) 60px 76px; }
   .ocmp-head { font-size: var(--fz-label); }
   .ocmp {
     -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent);
@@ -5585,6 +5593,39 @@ a { color: var(--ember); }
   .pf-radar { max-width: 360px; margin: 0 auto; }
 }
 @media (prefers-reduced-motion: reduce) { .pf-hero, .pf-shape { animation: none; } }
+
+/* ============================================================
+   UI-06 · EQUIPO Y CONTRATOS (reutiliza la banda .pf-hero de UI-04)
+   ============================================================ */
+.tm-hero { grid-template-columns: auto minmax(0, 1fr) auto; }
+.tm-hero .pf-figs { grid-template-columns: repeat(3, minmax(100px, auto)); }
+.tm-crest { width: clamp(84px, 8vw, 128px); aspect-ratio: 1; display: grid; place-items: center; align-self: center;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--club) 22%, transparent), transparent); }
+.tm-crest img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 6px 24px rgba(0, 0, 0, .6)); }
+.tm-crest span { font: var(--fw-bold) clamp(44px, 4.4vw, 72px)/1 var(--font-display); color: var(--club); }
+.tm-top { margin-bottom: var(--gap-block); }
+.tm-top > .card { margin-bottom: 0; }
+.tm-roster { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--sp-3); }
+.tm-player { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; padding: var(--sp-3) var(--sp-4) var(--sp-4);
+  background: linear-gradient(180deg, var(--panel-2), var(--panel)); border: 1px solid var(--line-soft); border-radius: var(--radius-s);
+  box-shadow: inset 0 2px 0 var(--line); }
+.tm-player.is-you { border-color: var(--gold); box-shadow: inset 0 2px 0 var(--gold); }
+.tm-player header { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-1); }
+.tm-nick { font: var(--fw-bold) var(--fz-section)/1.1 var(--font-display); text-transform: uppercase; overflow-wrap: anywhere; }
+.tm-name { display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: var(--fz-meta); min-width: 0; overflow-wrap: anywhere; }
+.tm-stats { display: flex; gap: var(--sp-5); margin: var(--sp-2) 0; }
+.tm-stats dt { font-size: var(--fz-label); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--text-3); }
+.tm-stats dd { margin: 0; font: var(--fw-bold) var(--fz-stat)/1.2 var(--mono); font-variant-numeric: tabular-nums; }
+.tm-ct { display: flex; flex-direction: column; gap: 2px; padding-top: var(--sp-2); border-top: 1px solid var(--line-soft); font-size: var(--fz-meta); }
+.tm-ct-k { font-size: var(--fz-label); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--text-3); }
+.tm-ct .num { font-variant-numeric: tabular-nums; }
+.tm-ct-s { color: var(--text-2); }
+.tm-ct-s.is-warn { color: var(--loss-text); font-weight: var(--fw-semibold); }
+@media (max-width: 760px) {
+  .tm-hero { grid-template-columns: auto minmax(0, 1fr); }
+  .tm-hero .pf-chips .badge { white-space: normal; height: auto; min-height: var(--h-control-sm); text-align: left; }
+  .tm-roster { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
 /* ============================================================
    UI-05 · HISTORIAL COMPETITIVO
@@ -22243,6 +22284,31 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   if (DCS.i18n && DCS.i18n.catalogs) {
     ['es', 'en'].forEach(function (code) { if (DCS.i18n.catalogs[code]) DCS.i18n.catalogs[code].hx = HX_I18N[code]; });
   }
+  /* UI-06 · equipo, contratos y mercado */
+  var TM_I18N = {
+    es: {
+      kicker: 'Organización', rankSub: 'en el ranking mundial', prestige: 'Prestigio',
+      lastYear: 'Último año', moreYears: '{{n}} temporada(s) más tras esta', newDeal: 'Firmado esta temporada · {{n}} año(s)', myContract: 'Tu contrato',
+      monthly: '{{v}} al mes', signed: 'firmado en {{y}}', buyout: 'Cláusula', role: 'Rol en el equipo',
+      renewalPending: '{{team}} te ha hecho una oferta de renovación: la tienes en el mercado.',
+      endsNow: 'Tu contrato termina al acabar esta temporada.', endsLater: 'Te quedan {{n}} temporada(s) de contrato tras la actual.',
+      compareNote: 'En dorado, el mejor salario y el mejor valor total.', total: 'Total', conditions: 'Condiciones', status: 'Expira'
+    },
+    en: {
+      kicker: 'Organization', rankSub: 'in the world ranking', prestige: 'Prestige',
+      lastYear: 'Final year', moreYears: '{{n}} more season(s) after this', newDeal: 'Signed this season · {{n}} year(s)', myContract: 'Your contract',
+      monthly: '{{v}} per month', signed: 'signed in {{y}}', buyout: 'Buyout', role: 'Team role',
+      renewalPending: '{{team}} has offered you a renewal: it is in the market.',
+      endsNow: 'Your contract ends when this season ends.', endsLater: '{{n}} more contract season(s) after this one.',
+      compareNote: 'Gold marks the best salary and the best total value.', total: 'Total', conditions: 'Terms', status: 'Expires'
+    }
+  };
+  if (DCS.i18n && DCS.i18n.catalogs) {
+    ['es', 'en'].forEach(function (code) { if (DCS.i18n.catalogs[code]) DCS.i18n.catalogs[code].tm = TM_I18N[code]; });
+    /* el catálogo ES traía market.freeAgent en inglés (título del mercado) */
+    var esMk = DCS.i18n.catalogs.es && DCS.i18n.catalogs.es.market;
+    if (esMk && esMk.freeAgent === 'Free Agent') esMk.freeAgent = 'Agente libre';
+  }
 
   /* próximo evento real: torneo en juego o primera etapa pendiente del calendario */
   function cxNextEvent(state) {
@@ -24305,41 +24371,100 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         });
     }
 
-    var rows = team.roster.map(function (m) {
-      return {
-        attrs: m.isPlayer ? 'class="you"' : '',
-        cells: [
-          c.mateLine(m),
-          c.posChip(m.role),
-          '<span class="mono">' + m.rating + '</span>',
-          '<span class="mono">' + m.age + '</span>',
-          m.isPlayer
-            ? '<span class="muted">' + t('ui.you', null, 'Tú') + '</span>'
-            : c.esc(m.name)
-        ]
-      };
-    });
-
     var season = state.season && state.season.tournaments.length ? state.season.tournaments : [];
     var open = DCS.ui.app.openTourn;
+    var p = state.player, K = DCS.engine.contracts;
+    var rank = DCS.engine.world.rankOf ? DCS.engine.world.rankOf(state, team.id) : null;
+    var quality = DCS.engine.world.rosterQuality(team);
 
-    return '<div class="page-head"><div><h2>' + c.teamMark(team, 'md') + '</h2><div class="sub">' +
-      D.REGIONS[team.region].name + ' · ' + t('ui.stylePrefix', null, 'Estilo') + ' ' + c.esc(tPhrase(team.style)) + '</div></div>' +
-      '<div class="head-right">' + c.tierBadge(team.tier) + '</div></div>' +
+    /* --- identidad institucional (UI-06). Colores: el catálogo no guarda
+       colores de club; la luz ambiental usa el color del tier. --- */
+    var logo = DCS.data.teamLogo ? DCS.data.teamLogo(team) : null;
+    if (logo && String(logo).indexOf('data:') !== 0 && String(logo).indexOf('logos/DLTV_Top35_2026-11-23/logos/') !== 0) logo = null;
+    var mono = String(team.name).split(/[^A-Za-z0-9]+/).filter(Boolean).map(function (w) { return w[0]; }).join('').slice(0, 2).toUpperCase();
+    var fig = function (k, v, sub) { return '<div class="pf-fig"><dt>' + c.esc(k) + '</dt><dd>' + v + '</dd>' + (sub ? '<small>' + c.esc(sub) + '</small>' : '') + '</div>'; };
+    var regionLine = (team.country && D.flagMark ? D.flagMark(team.country) + ' ' : '') + c.esc(team.displayRegion || D.REGIONS[team.region].name);
+    var identity = '<section class="pf-hero tm-hero is-t' + team.tier + '" aria-labelledby="tm-name">' +
+      '<div class="tm-crest" aria-hidden="true">' + (logo
+        ? '<img src="' + c.esc(logo) + '" alt="" loading="lazy" decoding="async" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'grid\'"><span style="display:none">' + c.esc(mono) + '</span>'
+        : '<span>' + c.esc(mono) + '</span>') + '</div>' +
+      '<div class="pf-id"><div class="pf-kicker">' + c.esc(t('tm.kicker')) + ' · ' + c.esc(t('ui.stylePrefix', null, 'Estilo')) + ' ' + c.esc(tPhrase(team.style)) + '</div>' +
+        '<h1 class="pf-name" id="tm-name">' + c.esc(team.name) + '</h1>' +
+        '<p class="pf-sub">' + regionLine + '</p>' +
+        '<div class="pf-chips">' + c.tierBadge(team.tier) + c.badge(t('market.expectation') + ': ' + tPhrase(team.expectation), 'muted') + '</div></div>' +
+      '<dl class="pf-figs">' +
+        fig(t('cx.rank'), rank ? '#' + rank : '—', t('tm.rankSub')) +
+        fig(t('tm.prestige'), team.reputation, t('ui.ofClub', null, 'del club')) +
+        fig(t('ui.quality', null, 'Calidad'), quality, t('ui.ofRoster', null, 'del roster')) +
+        fig(t('ui.points', null, 'Puntos'), team.points, t('ui.circuitShort', null, 'circuito')) +
+        fig(t('ui.synergy', null, 'Sinergia'), team.synergy, t('ui.chemistryInternal', null, 'química interna')) +
+        fig(t('ui.resources', null, 'Recursos'), team.resources, t('ui.budget', null, 'presupuesto')) +
+      '</dl></section>';
 
-      c.card({
-        title: t('profile.org'),
-        body: c.kpis([
-          c.kpi(t('ui.quality', null, 'Calidad'), DCS.engine.world.rosterQuality(team), t('ui.ofRoster', null, 'del roster')),
-          c.kpi(t('ui.synergy', null, 'Sinergia'), team.synergy, t('ui.chemistryInternal', null, 'química interna')),
-          c.kpi(t('ui.reputation', null, 'Reputación'), team.reputation, t('ui.ofClub', null, 'del club')),
-          c.kpi(t('ui.resources', null, 'Recursos'), team.resources, t('ui.budget', null, 'presupuesto')),
-          c.kpi(t('ui.points', null, 'Puntos'), team.points, t('ui.circuitShort', null, 'circuito'))
-        ]) +
-          '<div class="mt"><div class="kv"><span>' + t('market.expectation') + '</span><span>' + c.esc(tPhrase(team.expectation)) + '</span></div></div>'
-      }) +
+    /* --- plantilla: cinco posiciones en orden 1→5 --- */
+    var order = D.ROLE_LIST || ['carry', 'mid', 'offlane', 'soft', 'hard'];
+    var roster = team.roster.slice().sort(function (a, b) { return order.indexOf(a.role) - order.indexOf(b.role); });
+    /* Estado del contrato. contracts.yearsLeft cuenta la temporada en curso
+       cuando el contrato se firmó este año; fuera del año de firma da las
+       que quedan tras la actual. Por eso el año de firma se etiqueta aparte. */
+    var ctStatus = function (ct) {
+      if (!ct) return null;
+      if (ct.signedYear === state.year) return { label: t('tm.newDeal', { n: ct.years }), warn: false, left: null };
+      var left = K && K.yearsLeft ? K.yearsLeft(ct, state.year) : null;
+      if (left == null) return null;
+      return { label: left === 0 ? t('tm.lastYear') : t('tm.moreYears', { n: left }), warn: left === 0, left: left };
+    };
+    var contractLine = function (m) {
+      var ct = m.isPlayer ? p.contract : m.contract;
+      if (!ct) return { txt: '—', st: '' };
+      var s = ctStatus(ct);
+      return { txt: fmt.money(ct.salary || 0) + ' · ' + t('common.years', { count: ct.years }), st: s ? s.label : '', warn: s && s.warn };
+    };
+    var cards = roster.map(function (m) {
+      var cl = contractLine(m), code = m.countryCode || (m.isPlayer && D.codeFromNationality ? D.codeFromNationality(p.nationality) : null);
+      return '<article class="tm-player' + (m.isPlayer ? ' is-you' : '') + '">' +
+        '<header>' + c.posChip(m.role) + (m.isPlayer ? c.badge(t('ui.you', null, 'Tú'), 'gold') : '') + '</header>' +
+        '<b class="tm-nick">' + c.esc(m.nick) + '</b>' +
+        '<span class="tm-name">' + (code && D.flagMark ? D.flagMark(code) + ' ' : '') + c.esc(m.name || '') + '</span>' +
+        '<dl class="tm-stats"><div><dt>' + c.esc(t('hud.rating')) + '</dt><dd>' + m.rating + '</dd></div>' +
+        '<div><dt>' + c.esc(t('ui.ageShort')) + '</dt><dd>' + m.age + '</dd></div></dl>' +
+        '<div class="tm-ct"><span class="tm-ct-k">' + c.esc(t('cx.contract')) + '</span><span class="num">' + c.esc(cl.txt) + '</span>' +
+        (cl.st ? '<span class="tm-ct-s' + (cl.warn ? ' is-warn' : '') + '">' + c.esc(cl.st) + '</span>' : '') + '</div></article>';
+    }).join('');
+    var rosterCard = c.card({ title: t('team.roster'), meta: c.badge(t('ui.nPlayers', { count: team.roster.length }, team.roster.length + ' jugadores')),
+      body: '<div class="tm-roster">' + cards + '</div>' + teamsInfoNote(), delay: 60 });
 
-      c.card({ title: t('team.roster'), meta: c.badge(t('ui.nPlayers', { count: team.roster.length }, team.roster.length + ' jugadores')), body: c.table([t('ui.player'), t('ui.posShort'), t('hud.rating'), t('ui.ageShort'), t('ui.nameShort')], rows) + teamsInfoNote(), delay: 60 }) +
+    /* --- tu contrato --- */
+    var ct = p.contract;
+    var myContract = '';
+    if (ct) {
+      var cs = ctStatus(ct);
+      var renewal = (state.offers || []).filter(function (o) { return o.isRenewal; })[0];
+      var b = ct.bonuses || {};
+      var bonusRows = [['title', t('ui.bonusTitleT1', null, 'Bonus por título Tier 1')], ['top3', t('ui.bonusTop3', null, 'Bonus por top 3')],
+        ['intlQual', t('ui.bonusIntl')], ['tiQual', t('ui.bonusTI')]].filter(function (x) { return b[x[0]] > 0; })
+        .map(function (x) { return '<div class="kv"><span>' + c.esc(x[1]) + '</span><span class="num">+' + fmt.money(b[x[0]]) + '</span></div>'; }).join('');
+      myContract = c.card({
+        title: t('tm.myContract'),
+        meta: cs ? c.badge(cs.label, cs.warn ? 'bad' : 'muted') : '',
+        body: '<div class="pf-totals">' +
+          pfStat(t('market.salary'), fmt.money(ct.salary || 0), t('tm.monthly', { v: fmt.money(Math.round((ct.salary || 0) / 12)) })) +
+          pfStat(t('market.duration'), t('common.years', { count: ct.years }), ct.signedYear ? t('tm.signed', { y: ct.signedYear }) : '') +
+          pfStat(t('market.prizes'), Math.round((ct.prizeShare || D.DEFAULT_PRIZE_SHARE) * 100) + '%', t('market.ofTeamPrize')) +
+          (ct.buyout > 0 ? pfStat(t('tm.buyout'), fmt.money(ct.buyout)) : '') +
+          '</div>' +
+          (ct.expectation ? '<div class="kv mt"><span>' + t('market.expectation') + '</span><span>' + c.esc(tPhrase(ct.expectation)) + '</span></div>' : '') +
+          (ct.starter === false ? '<div class="kv"><span>' + c.esc(t('tm.role')) + '</span><span>' + c.esc(t('nego.bench')) + '</span></div>' : '') +
+          bonusRows +
+          (renewal || (cs && cs.left != null)
+            ? '<p class="small muted mt">' + c.esc(renewal ? t('tm.renewalPending', { team: renewal.teamName }) : (cs.left === 0 ? t('tm.endsNow') : t('tm.endsLater', { n: cs.left }))) + '</p>'
+            : '') +
+          (renewal ? c.btn(c.esc(t('tour.viewOffers')), 'nav', { value: 'offers', variant: 'gold' }) : ''),
+        delay: 30
+      });
+    }
+
+    return identity + myContract + rosterCard +
       lockerCard(state, team) +
 
       (season.length ? c.card({
@@ -24665,25 +24790,46 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       sobre la mesa: con una sola no hay nada que comparar. */
   function offerCompareTable(offers, state, mkt, bestTier) {
     if (offers.length < 2) return '';
+    /* UI-06: condiciones, valor total (salario × años) y expiración, todo
+       leído de la oferta; se marca el mejor salario y el mejor total. */
+    var total = function (o) { return (o.salary || 0) * (o.years || 1); };
+    var maxSal = Math.max.apply(null, offers.map(function (o) { return o.salary || 0; }));
+    var maxTot = Math.max.apply(null, offers.map(total));
+    var conds = function (o) {
+      var out = [];
+      if (o.isRenewal) out.push(t('contract.renewal'));
+      if (o.starter === true && !o.isRenewal) out.push(t('nego.starter'));
+      if (o.starter === false) out.push(t('nego.bench'));
+      if (o.proveIt) out.push(t('market.onTrial'));
+      if (o.tryout) out.push(t('market.tryout'));
+      if (o.buyout > 0) out.push(t('tm.buyout') + ' ' + fmt.money(o.buyout));
+      out.push(Math.round((o.prizeShare || D.DEFAULT_PRIZE_SHARE) * 100) + '% ' + t('market.prizes').toLowerCase());
+      return out.join(' · ');
+    };
     var rows = offers.map(function (o) {
       var isBest = o.tier === bestTier && !o.isRenewal;
+      var left = mkt && mkt.offerDaysLeft ? mkt.offerDaysLeft(state, o) : null;
       return '<a class="' + c.cls(['ocmp-row', isBest ? 'is-top' : '', o.isRenewal ? 'is-renewal' : '']) +
         '" href="#offer-' + c.esc(o.id) + '">' +
         '<span class="ocmp-team">' + c.teamMark({ id: o.teamId, name: o.teamName }, 'sm') + '</span>' +
         '<span class="ocmp-cell">' + c.esc(D.REGIONS[o.region].short) + '</span>' +
         '<span class="ocmp-cell">' + c.tierBadge(o.tier) + '</span>' +
-        '<span class="ocmp-cell">' + c.esc(D.ROLES[o.role].short) + '</span>' +
-        '<span class="ocmp-cell mono">' + fmt.money(Math.round((o.salary || 0) / 12)) + '</span>' +
+        '<span class="ocmp-cell">' + c.esc(D.ROLES[o.role].short) + (o.role !== state.player.role ? ' <span class="ocmp-warn">' + c.esc(t('market.roleChange')) + '</span>' : '') + '</span>' +
+        '<span class="ocmp-cell mono' + ((o.salary || 0) === maxSal ? ' is-best' : '') + '">' + fmt.money(o.salary || 0) + '<small>' + c.esc(t('tm.monthly', { v: fmt.money(Math.round((o.salary || 0) / 12)) })) + '</small></span>' +
         '<span class="ocmp-cell">' + (DCS.i18n ? DCS.i18n.tn('common.years', o.years, { count: o.years }) : (o.years + (o.years === 1 ? ' año' : ' años'))) + '</span>' +
+        '<span class="ocmp-cell mono' + (total(o) === maxTot ? ' is-best' : '') + '">' + fmt.money(total(o)) + '</span>' +
+        '<span class="ocmp-cell ocmp-cond">' + c.esc(conds(o)) + '</span>' +
         '<span class="ocmp-cell">' + c.esc(level3(o.reputation || 0)) + '</span>' +
+        '<span class="ocmp-cell' + (left !== null && left <= 7 ? ' ocmp-warn' : '') + '">' + (left === null ? '—' : c.esc(t('market.expiresInShort', { n: left }, left + 'd'))) + '</span>' +
         '</a>';
     }).join('');
     return c.card({
       title: t('market.compareTitle', null, 'Comparar ofertas'),
-      subtitle: t('market.compareSub', null, 'Toca una fila para ir directo a esa oferta.'),
-      body: '<div class="ocmp"><div class="ocmp-head">' +
+      subtitle: t('market.compareSub', null, 'Toca una fila para ir directo a esa oferta.') + ' ' + t('tm.compareNote'),
+      body: '<div class="ocmp ocmp--full"><div class="ocmp-head">' +
         '<span></span><span>' + t('team.region') + '</span><span>Tier</span><span>' + t('create.role') + '</span>' +
-        '<span>' + t('market.salary') + '</span><span>' + t('market.duration') + '</span><span>' + t('dash.reputation') + '</span></div>' +
+        '<span>' + t('market.salary') + '</span><span>' + t('market.duration') + '</span><span>' + t('tm.total') + '</span>' +
+        '<span>' + t('tm.conditions') + '</span><span>' + t('dash.reputation') + '</span><span>' + t('tm.status') + '</span></div>' +
         rows + '</div>'
     });
   }
