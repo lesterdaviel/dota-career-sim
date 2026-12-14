@@ -19807,8 +19807,13 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   var U = DCS.util;
   var FEED_MAX = 40, IV_PER_YEAR = 3, VARIANTS = 3, MOVES_PER_SYNC = 3;
   var CONTRO = { internal_conflict: 1, persona_clash: 1, contract_dispute: 1, bench_threat: 1, roster_tension: 1, coach_fired: 1, results_crisis: 1, bad_loss_fallout: 1 };
-  var IV_KINDS = { title: 1, bigTitle: 1, final: 1, elim: 1, rivalry: 1, contro: 1, proDebut: 1 };
+  var IV_KINDS = { title: 1, bigTitle: 1, final: 1, elim: 1, rivalry: 1, contro: 1, proDebut: 1,
+    revenge: 1, overcome: 1, dominance: 1, reunionClub: 1, reunionMate: 1, duel: 1, rivalLevel: 1, mateToRival: 1 };
   var TITLE_MILESTONES = [3, 5, 10, 20];
+  /* RIVAL-01: la rivalidad se gana con hechos acumulados (puntos: eliminación 2,
+     final 2, serie 0,25, tensión de entrevistas 1). Topes: tensión 5 y presión
+     por rivalidades 12 al año. Nada de esto toca la simulación de partidos. */
+  var RIVAL_PTS = [4, 8], HEAT_MAX = 5, RIVAL_PRESSURE_YEAR = 12, MATES_MAX = 80, STREAKS = [3, 5];
   /* tono 0 humilde · 1 seguro · 2 provocador. Pequeños y con tope. */
   var TONES = [
     { rep: 1, pop: 0, pressure: -6, morale: 1, bond: 1 },
@@ -19829,6 +19834,9 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     if (!m.rivals || typeof m.rivals !== 'object') m.rivals = {};
     if (!m.iv || typeof m.iv !== 'object') m.iv = {};
     if (!Array.isArray(m.log)) m.log = [];
+    if (!m.mates || typeof m.mates !== 'object') m.mates = {};
+    if (!m.people || typeof m.people !== 'object') m.people = {};
+    if (!m.rivalPr || typeof m.rivalPr !== 'object') m.rivalPr = {};
     if (typeof m.year !== 'number') m.year = state.year;
     return m;
   }
@@ -19866,6 +19874,93 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     return knockedBy(r) ? 'elim' : null;
   }
 
+  /* ---------- RIVAL-01: historial directo (derivado del histórico) ----------
+     Se recorre la carrera en orden (id de torneo creciente, serie a serie) y
+     se acumula por organización rival. Los momentos (revancha, superación,
+     dominio, reencuentro con un club anterior) salen de ese mismo recorrido,
+     así que nunca contradicen el historial. */
+  function tourNo(r) { var n = parseInt(String(r.id).replace(/\D/g, ''), 10); return isNaN(n) ? 0 : n; }
+  function rivalScore(o, heat) { return o.elims * 2 + o.finals * 2 + o.s * 0.25 + (heat || 0); }
+  function rivalLevel(o, heat) {
+    if (!o || o.s < 2) return 0;
+    var sc = rivalScore(o, heat);
+    return sc >= RIVAL_PTS[1] ? 2 : (sc >= RIVAL_PTS[0] ? 1 : 0);
+  }
+  function ledger(state) {
+    var clubs = [];
+    (state.history || []).forEach(function (h) {
+      (h.stints || []).forEach(function (x) { if (x.teamId && x.acc && x.acc.maps > 0) clubs.push({ y: h.year, id: x.teamId }); });
+    });
+    var opp = {}, moments = [];
+    function mo(kind, key, o, r, n) {
+      moments.push({ kind: kind, key: key, year: r.year, oppId: o.id, vars: { opp: o.name, oppId: o.id, event: r.name, n: n || 0, w: o.w, l: o.l } });
+    }
+    tournaments(state).filter(function (r) { return r.log && r.log.length; })
+      .sort(function (a, b) { return tourNo(a) - tourNo(b); })
+      .forEach(function (r) {
+        var ko = tourKind(r) ? knockedBy(r) : null, last = r.log.length - 1;
+        var final = r.kind !== 'qualifier' && r.result !== 'ELIMINATED_GROUPS' && (r.placement === 1 || r.placement === 2);
+        r.log.forEach(function (e, i) {
+          if (!e || !e.opp || !e.opp.id) return;
+          var o = opp[e.opp.id] || (opp[e.opp.id] = { id: e.opp.id, name: e.opp.name, s: 0, w: 0, l: 0, d: 0, finals: 0, finalsWon: 0, elims: 0, streak: 0, first: r.year, last: r.year, owed: false, reunion: false });
+          var key = r.id + ':' + i;
+          o.name = e.opp.name; o.s++; o.last = r.year;
+          if (!o.reunion && o.id !== r.teamId && clubs.some(function (c) { return c.id === o.id && c.y < r.year; })) {
+            o.reunion = true; mo('reunionClub', 'reunionClub:' + o.id, o, r);
+          }
+          if (final && i === last) { o.finals++; if (e.won === true) o.finalsWon++; }
+          if (e.won === true) {
+            o.w++;
+            if (o.owed) { o.owed = false; mo('revenge', 'revenge:' + o.id + ':' + key, o, r); }
+            if (o.streak <= -3) mo('overcome', 'overcome:' + o.id + ':' + key, o, r, -o.streak);
+            o.streak = o.streak > 0 ? o.streak + 1 : 1;
+            if (STREAKS.indexOf(o.streak) >= 0) mo('dominance', 'dominance:' + o.id + ':' + key, o, r, o.streak);
+          } else if (e.won === false) {
+            o.l++;
+            o.streak = o.streak < 0 ? o.streak - 1 : -1;
+          } else o.d++;
+        });
+        if (ko && opp[ko.id]) { opp[ko.id].elims++; opp[ko.id].owed = true; }
+      });
+    return { opp: opp, moments: moments };
+  }
+  /* presión por rivalidades: tope anual */
+  function rivalPressure(state, m, d) {
+    var used = m.rivalPr[state.year] || 0, ok = Math.max(0, Math.min(d, RIVAL_PRESSURE_YEAR - used));
+    m.rivalPr[state.year] = used + ok;
+    return ok;
+  }
+  /* hecho de rivalidad: noticia si es de la temporada en curso; si es antiguo
+     (partidas previas a RIVAL-01) se registra sin titular para no inundar */
+  function rivalNews(state, m, key, kind, year, vars, fx) {
+    if (m.seen[key]) return null;
+    if (year !== state.year) { m.seen[key] = year; return null; }
+    if (fx && fx.pressure) fx = { pop: fx.pop, pressure: rivalPressure(state, m, fx.pressure) };
+    return news(state, m, key, kind, year, vars, fx);
+  }
+  var MOMENT_FX = { reunionClub: { pop: 1, pressure: 2 }, revenge: { pop: 2, pressure: 1 }, overcome: { pop: 2, pressure: -2 }, dominance: { pop: 1 } };
+
+  /* compañeros: registro persistente (para reencuentros y duelos individuales) */
+  function noteMates(state, m) {
+    var team = state.player.teamId ? DCS.engine.world.getTeam(state, state.player.teamId) : null;
+    if (team) (team.roster || []).forEach(function (x) {
+      if (!x || x.isPlayer || !x.id) return;
+      var r = m.mates[x.id] || (m.mates[x.id] = { nick: x.nick, from: state.year });
+      r.nick = x.nick; r.teamId = team.id; r.team = team.name; r.to = state.year;
+    });
+    var ids = Object.keys(m.mates);
+    if (ids.length > MATES_MAX) {
+      ids.sort(function (a, b) { return m.mates[a].to - m.mates[b].to || (a < b ? -1 : 1); })
+        .slice(0, ids.length - MATES_MAX).forEach(function (id) { if (!m.people[id]) delete m.mates[id]; });
+    }
+    return team;
+  }
+  function exMatesIn(state, m, oppTeam) {
+    var mine = {}, own = state.player.teamId ? DCS.engine.world.getTeam(state, state.player.teamId) : null;
+    ((own && own.roster) || []).forEach(function (x) { if (x) mine[x.id] = 1; });
+    return ((oppTeam && oppTeam.roster) || []).filter(function (x) { return x && !x.isPlayer && m.mates[x.id] && !mine[x.id]; });
+  }
+
   function variant(m, kind, key) {
     var v = DCS.rng.hashString(key) % VARIANTS;
     if (m.last[kind] === v) v = (v + 1) % VARIANTS;
@@ -19899,7 +19994,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       dedupeKey: 'iv:' + n.k, category: 'press', fromKey: 'media.iv.from',
       subjectKey: 'media.iv.q.' + n.kind, subjectVars: vars,
       summaryKey: 'media.iv.summary', bodyKey: 'media.iv.body', bodyVars: vars,
-      meta: { kind: 'interview', topic: n.kind, fact: n.k, year: y, rivalId: n.vars.oppId || null, rival: n.vars.opp || null },
+      meta: { kind: 'interview', topic: n.kind, fact: n.k, year: y, rivalId: n.vars.oppId || null, rival: n.vars.opp || null, mateId: n.vars.mateId || null },
       actions: [0, 1, 2].map(function (i) { return { id: 'interview', value: i, labelKey: 'media.iv.a' + i, confirm: true }; })
     });
   }
@@ -19942,18 +20037,43 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       news(state, m, 'tour:' + r.id, kind, r.year || s.year, { event: r.name, team: r.teamName, opp: opp ? opp.name : '', oppId: opp ? opp.id : '', place: r.placement }, fx);
     });
 
-    /* rivalidades: quien te elimina una y otra vez */
-    var count = {};
-    tournaments(state).forEach(function (r) {
-      var o = tourKind(r) ? knockedBy(r) : null;
-      if (!o) return;
-      count[o.id] = count[o.id] || { name: o.name, n: 0 };
-      count[o.id].n++;
+    /* RIVAL-01: rivalidades de organización a partir del historial directo */
+    noteMates(state, m);
+    var L = ledger(state);
+    L.moments.forEach(function (x) { rivalNews(state, m, x.key, x.kind, x.year, x.vars, MOMENT_FX[x.kind]); });
+    Object.keys(L.opp).forEach(function (id) {
+      var o = L.opp[id], rv = m.rivals[id] || (m.rivals[id] = { name: o.name, elims: 0, heat: 0 });
+      rv.name = o.name; rv.elims = o.elims;
+      var lvl = rivalLevel(o, rv.heat);
+      for (var n = 1; n <= lvl; n++) {
+        rivalNews(state, m, 'rivalLvl:' + id + ':' + n, 'rivalLevel', o.last, { opp: o.name, oppId: id, lvl: n, w: o.w, l: o.l, elims: o.elims, finals: o.finals }, { pressure: n === 2 ? 5 : 3 });
+      }
     });
-    Object.keys(count).forEach(function (id) {
-      var c = count[id], rv = m.rivals[id] || (m.rivals[id] = { name: c.name, elims: 0, heat: 0 });
-      rv.name = c.name; rv.elims = c.n;
-      [2, 4].forEach(function (n) { if (c.n >= n) news(state, m, 'rival:' + id + ':' + n, 'rivalry', state.year, { opp: c.name, oppId: id, n: n }, { pressure: 3 }); });
+    /* duelos individuales: antiguos compañeros en el equipo rival (una vez por torneo) */
+    ((s && s.tournaments) || []).forEach(function (r) {
+      if (!r || !r.log || m.seen['pp:' + r.id]) return;
+      m.seen['pp:' + r.id] = r.year;
+      r.log.forEach(function (e) {
+        if (!e || !e.oppId || (e.won !== true && e.won !== false)) return;
+        var oppTeam = DCS.engine.world.getTeam(state, e.oppId);
+        exMatesIn(state, m, oppTeam).forEach(function (x) {
+          var pp = m.people[x.id] || (m.people[x.id] = { nick: x.nick, met: 0, w: 0, l: 0, heat: 0, first: r.year });
+          pp.nick = x.nick; pp.team = oppTeam.name; pp.teamId = oppTeam.id; pp.met++; pp.last = r.year;
+          if (e.won) pp.w++; else pp.l++;
+          var vars = { nick: x.nick, team: oppTeam.name, oppId: oppTeam.id, opp: oppTeam.name, mateId: x.id, was: m.mates[x.id].team || '', event: r.name, n: pp.met, w: pp.w, l: pp.l };
+          if (pp.met === 1) rivalNews(state, m, 'reunionMate:' + x.id + ':' + oppTeam.id, 'reunionMate', r.year, vars, { pop: 1, pressure: 2 });
+          if (pp.met === 3) rivalNews(state, m, 'duel:' + x.id, 'duel', r.year, vars, { pop: 1, pressure: 2 });
+        });
+      });
+    });
+    /* un antiguo compañero ficha por una organización rival */
+    ((state.world && state.world.transfers) || []).forEach(function (e) {
+      if (!e || !e.in || !m.mates[e.in] || e.teamId === p.teamId || e.year < state.year - 1) return;
+      if (e.reason === 'renewal' || e.reason === 'paycut') return;
+      var o = L.opp[e.teamId], rv = m.rivals[e.teamId];
+      if (!o || rivalLevel(o, rv && rv.heat) < 1) return;
+      rivalNews(state, m, 'm2r:' + e.year + ':' + e.in + ':' + e.teamId, 'mateToRival', state.year,
+        { nick: e.nick || m.mates[e.in].nick, opp: o.name, oppId: e.teamId, mateId: e.in, was: m.mates[e.in].team || '' }, { pressure: 2 });
     });
 
     /* cambios de plantilla en tu club (registro del mercado del mundo) */
@@ -19993,9 +20113,13 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     m.pressure = clamp(m.pressure + T.pressure);
     var vars = { rep: (T.rep > 0 ? '+' : '') + T.rep, pop: (T.pop > 0 ? '+' : '') + T.pop, pressure: (T.pressure > 0 ? '+' : '') + T.pressure, who: '' };
     var key = 'media.iv.out' + idx;
-    if (idx === 2 && meta.rivalId) {
+    if (idx === 2 && meta.mateId && m.people[meta.mateId]) {
+      var pp = m.people[meta.mateId];
+      pp.heat = Math.min(HEAT_MAX, (pp.heat || 0) + 1);
+      vars.who = pp.nick; key = 'media.iv.out2duel';
+    } else if (idx === 2 && meta.rivalId) {
       var rv = m.rivals[meta.rivalId] || (m.rivals[meta.rivalId] = { name: meta.rival || '', elims: 0, heat: 0 });
-      rv.heat = Math.min(5, rv.heat + 1);
+      rv.heat = Math.min(HEAT_MAX, rv.heat + 1);
       vars.who = rv.name; key = 'media.iv.out2rival';
     } else if (T.bond && DCS.engine.persona) {
       var team = DCS.engine.world.getTeam(state, p.teamId);
@@ -20018,19 +20142,38 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     var v = {};
     for (var k in n.vars) v[k] = n.vars[k];
     if (n.kind === 'contro') v.topic = t('media.topic.' + n.vars.ev, null, n.vars.ev);
+    if (n.kind === 'rivalLevel') return t('media.news.rivalLevel' + n.vars.lvl + '.v' + n.v, v, '');
     return t('media.news.' + n.kind + '.v' + n.v, v, '');
+  }
+  function oppRow(o, heat) {
+    return { id: o.id, name: o.name, s: o.s, w: o.w, l: o.l, d: o.d, finals: o.finals, finalsWon: o.finalsWon, elims: o.elims,
+      streak: o.streak, level: rivalLevel(o, heat), heat: heat || 0, first: o.first, last: o.last };
+  }
+  /** historial directo con una organización (para el bloque «próximo rival») */
+  function rivalryWith(state, oppId) {
+    if (!state || !state.player || !oppId) return null;
+    var m = ensure(state), o = ledger(state).opp[oppId], rv = m.rivals[oppId];
+    var oppTeam = DCS.engine.world.getTeam(state, oppId);
+    var mates = exMatesIn(state, m, oppTeam).map(function (x) { return x.nick; });
+    if (!o && !mates.length) return null;
+    var row = o ? oppRow(o, rv && rv.heat) : { id: oppId, name: oppTeam ? oppTeam.name : '', s: 0, w: 0, l: 0, d: 0, finals: 0, finalsWon: 0, elims: 0, streak: 0, level: 0, heat: 0 };
+    row.mates = mates;
+    row.owed = !!(o && o.owed);
+    return row;
   }
   /** datos de la pantalla de prensa (lectura) */
   function view(state) {
     if (!state || !state.player) return null;
-    var m = ensure(state);
-    var rivals = Object.keys(m.rivals).map(function (id) { return m.rivals[id]; })
-      .filter(function (r) { return r.elims >= 2 || r.heat > 0; })
-      .sort(function (a, b) { return (b.elims + b.heat) - (a.elims + a.heat); }).slice(0, 4);
+    var m = ensure(state), L = ledger(state);
+    var rivals = Object.keys(L.opp).map(function (id) { var rv = m.rivals[id]; return oppRow(L.opp[id], rv && rv.heat); })
+      .filter(function (r) { return r.level > 0 || r.heat > 0; })
+      .sort(function (a, b) { return rivalScore(b, b.heat) - rivalScore(a, a.heat) || (a.id < b.id ? -1 : 1); }).slice(0, 5);
+    var people = Object.keys(m.people).map(function (id) { var x = m.people[id]; return { id: id, nick: x.nick, team: x.team, was: (m.mates[id] && m.mates[id].team) || '', met: x.met, w: x.w, l: x.l, heat: x.heat || 0, duel: x.met >= 3 }; })
+      .sort(function (a, b) { return (b.met + b.heat) - (a.met + a.heat) || (a.id < b.id ? -1 : 1); }).slice(0, 4);
     return {
       recognition: recognition(state), popularity: m.popularity, reputation: Math.round(state.player.reputation), pressure: m.pressure,
       feed: m.feed.slice(0, 15).map(function (n) { return { year: n.year, kind: n.kind, text: newsText(n) }; }),
-      rivals: rivals
+      rivals: rivals, people: people
     };
   }
 
@@ -20057,6 +20200,32 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       if (!newsText(n)) bad.push('sin texto ' + n.k);
     });
     if (m.popularity < 0 || m.popularity > 100 || m.pressure < 0 || m.pressure > 100) bad.push('medida fuera de rango');
+    /* RIVAL-01: el historial cuadra y cada hecho de rivalidad tiene base */
+    var L = ledger(state), mk = {};
+    L.moments.forEach(function (x) { mk[x.key] = x; });
+    Object.keys(L.opp).forEach(function (id) {
+      var o = L.opp[id];
+      if (o.w + o.l + o.d !== o.s) bad.push('historial descuadrado ' + id);
+      if (o.elims > o.l || o.finals > o.s || o.finalsWon > o.finals) bad.push('historial imposible ' + id);
+    });
+    m.feed.forEach(function (n) {
+      if (/^(revenge|overcome|dominance|reunionClub):/.test(n.k) && !mk[n.k]) bad.push('momento sin base ' + n.k);
+      if (n.kind === 'rivalLevel') {
+        var o = L.opp[n.vars.oppId], rv = m.rivals[n.vars.oppId];
+        if (!o || rivalLevel(o, rv && rv.heat) < n.vars.lvl) bad.push('nivel de rivalidad sin base ' + n.k);
+      }
+      if (n.kind === 'reunionMate' || n.kind === 'duel') {
+        var pp = m.people[n.vars.mateId];
+        if (!pp || !m.mates[n.vars.mateId] || pp.met < (n.kind === 'duel' ? 3 : 1)) bad.push('duelo sin base ' + n.k);
+      }
+      if (n.kind === 'mateToRival' && !m.mates[n.vars.mateId]) bad.push('fichaje sin excompañero ' + n.k);
+    });
+    Object.keys(m.people).forEach(function (id) {
+      var pp = m.people[id];
+      if (pp.w + pp.l !== pp.met || (pp.heat || 0) > HEAT_MAX) bad.push('duelo descuadrado ' + id);
+    });
+    Object.keys(m.rivals).forEach(function (id) { if ((m.rivals[id].heat || 0) > HEAT_MAX) bad.push('tensión sin tope ' + id); });
+    Object.keys(m.rivalPr).forEach(function (y) { if (m.rivalPr[y] > RIVAL_PRESSURE_YEAR) bad.push('presión de rivalidad sin tope ' + y); });
     return bad;
   }
 
@@ -20064,7 +20233,10 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   DCS.engine.media = {
     TONES: TONES, FEED_MAX: FEED_MAX, IV_PER_YEAR: IV_PER_YEAR,
     ensure: ensure, sync: sync, answer: answer, view: view, audit: audit,
-    recognition: recognition, tourKind: tourKind
+    recognition: recognition, tourKind: tourKind,
+    /* RIVAL-01 */
+    RIVAL_PTS: RIVAL_PTS, HEAT_MAX: HEAT_MAX, RIVAL_PRESSURE_YEAR: RIVAL_PRESSURE_YEAR,
+    ledger: ledger, rivalLevel: rivalLevel, rivalryWith: rivalryWith
   };
 
   if (DCS.i18n && DCS.i18n.catalogs) {
@@ -20077,6 +20249,11 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         pressure: 'Presión', pressureHint: 'El foco encima de ti. Por encima de 70, las entrevistas te desgastan la moral.',
         feed: 'Noticias', empty: 'Todavía no se ha escrito nada sobre ti.', rivals: 'Rivalidades', rivalLine: '{{name}} · te ha eliminado {{n}} veces',
         rivalHeat: ' · tensión {{h}}/5',
+        orgRivals: 'Rivalidades de organización', people: 'Rivalidades personales',
+        h2h: '{{w}}-{{l}} en series', h2hDraw: '{{w}}-{{l}}-{{d}} en series', finals: '{{n}} finales ({{won}} ganadas)', elims: 'te ha eliminado {{n}}',
+        streakW: 'racha: {{n}} victorias', streakL: 'racha: {{n}} derrotas', level: { 1: 'Rivalidad', 2: 'Clásico' },
+        mateLine: '{{nick}} ({{team}}) · excompañero en {{was}} · {{met}} cruces, {{w}}-{{l}}', duelTag: 'Duelo personal',
+        next: 'Historial directo: {{h2h}}', nextFirst: 'Primer cruce', nextMates: 'Excompañeros enfrente: {{list}}', nextOwed: 'Te eliminaron la última vez: revancha pendiente',
         topic: { internal_conflict: 'un conflicto interno', persona_clash: 'una bronca en el vestuario', contract_dispute: 'una disputa de contrato', bench_threat: 'la amenaza de banquillo', roster_tension: 'la tensión en la plantilla', coach_fired: 'el despido del entrenador', results_crisis: 'la crisis de resultados', bad_loss_fallout: 'la resaca de una derrota dolorosa' },
         news: {
           title: { v0: '{{team}} gana {{event}}', v1: 'Título para {{team}} en {{event}}', v2: '{{event}} ya tiene campeón: {{team}}' },
@@ -20092,20 +20269,34 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
           recRating: { v0: 'Récord personal: tu mejor temporada ({{rating}})', v1: 'Nunca habías rendido así: {{rating}} de valoración', v2: 'Temporada de récord con {{rating}} de nota' },
           recTitles: { v0: '{{n}} títulos en tu carrera', v1: 'Ya suman {{n}} trofeos', v2: 'Hito: {{n}} títulos como profesional' },
           rivalry: { v0: 'Nace una rivalidad: {{opp}} te ha eliminado {{n}} veces', v1: '{{opp}} vuelve a ser tu verdugo ({{n}} eliminaciones)', v2: 'Otra vez {{opp}}: ya van {{n}}' },
-          contro: { v0: 'La prensa se hace eco de {{topic}}', v1: 'Ruido alrededor del club por {{topic}}', v2: 'Polémica: trasciende {{topic}}' }
+          contro: { v0: 'La prensa se hace eco de {{topic}}', v1: 'Ruido alrededor del club por {{topic}}', v2: 'Polémica: trasciende {{topic}}' },
+          revenge: { v0: 'Revancha servida: tu equipo tumba a {{opp}} en {{event}}', v1: 'Cuenta saldada con {{opp}} en {{event}}', v2: '{{opp}} ya no es tu verdugo: victoria en {{event}}' },
+          overcome: { v0: 'Por fin: tu equipo vence a {{opp}} tras {{n}} derrotas seguidas', v1: 'Se rompe la maldición: victoria ante {{opp}} después de {{n}} tropiezos', v2: '{{opp}} cae al fin ({{n}} derrotas atrás quedan)' },
+          dominance: { v0: '{{n}} victorias seguidas ante {{opp}}', v1: 'Dominio total sobre {{opp}}: {{n}} series ganadas en fila', v2: '{{opp}} no encuentra la manera: {{n}} derrotas seguidas contra ti' },
+          reunionClub: { v0: 'Reencuentro: te mides a {{opp}}, tu antiguo club, en {{event}}', v1: 'Vuelves a ver a {{opp}}, esta vez como rival', v2: 'Cara a cara con tu exequipo {{opp}} en {{event}}' },
+          reunionMate: { v0: 'Reencuentro con {{nick}}, ahora en {{team}}', v1: '{{nick}}, tu excompañero en {{was}}, ya juega contra ti con {{team}}', v2: 'Antiguos compañeros, nuevos rivales: {{nick}} ({{team}})' },
+          duel: { v0: 'Duelo personal: {{n}} cruces con {{nick}} ({{w}}-{{l}})', v1: '{{nick}} y tú, otra vez frente a frente ({{w}}-{{l}})', v2: 'La rivalidad con {{nick}} se consolida: {{w}}-{{l}} en {{n}} series' },
+          rivalLevel1: { v0: 'Nace una rivalidad con {{opp}} ({{w}}-{{l}} en series)', v1: '{{opp}} se convierte en tu rival ({{w}}-{{l}})', v2: 'Rivalidad abierta con {{opp}}: {{w}}-{{l}} y {{elims}} eliminaciones' },
+          rivalLevel2: { v0: 'Ya es un clásico: tú contra {{opp}} ({{w}}-{{l}})', v1: '{{opp}}, el gran rival de tu carrera ({{finals}} finales)', v2: 'El clásico del circuito: {{opp}} ({{w}}-{{l}})' },
+          mateToRival: { v0: '{{nick}}, tu excompañero, ficha por tu rival {{opp}}', v1: 'Golpe: {{nick}} se va a {{opp}}', v2: '{{opp}} se refuerza con {{nick}}, que conoce bien tu juego' }
         },
         iv: {
           from: 'Prensa', summary: 'Te piden declaraciones. Lo que digas cuenta.', body: 'Tienes un micrófono delante. Elige el tono: la reputación, la afición, la presión y tu vestuario lo notarán.',
           q: {
             title: '¿Qué ha significado ganar {{event}}?', bigTitle: 'Campeones de {{event}}: ¿y ahora qué?', final: '¿Qué faltó en la final de {{event}}?',
             elim: '¿Qué pasó contra {{opp}} en {{event}}?', rivalry: '{{opp}} os ha eliminado {{n}} veces. ¿Es vuestra bestia negra?',
-            contro: '¿Qué hay de cierto en {{topic}}?', proDebut: 'Primer partido como profesional con {{team}}: ¿cómo te sientes?'
+            contro: '¿Qué hay de cierto en {{topic}}?', proDebut: 'Primer partido como profesional con {{team}}: ¿cómo te sientes?',
+            revenge: 'Revancha ante {{opp}}: ¿la teníais marcada?', overcome: 'Por fin ganáis a {{opp}}. ¿Qué ha cambiado?',
+            dominance: '{{n}} victorias seguidas ante {{opp}}. ¿Les tenéis tomada la medida?', reunionClub: '¿Cómo se vive jugar contra {{opp}}, tu antiguo club?',
+            reunionMate: 'Hoy enfrente está {{nick}}, tu excompañero. ¿Qué os dijisteis?', duel: '{{nick}} y tú ya vais {{w}}-{{l}}. ¿Es algo personal?',
+            rivalLevel: '{{opp}} y vosotros: ¿rivalidad sana o hay algo más?', mateToRival: '{{nick}} ficha por {{opp}}. ¿Te duele?'
           },
           a0: 'Humilde: mérito del equipo y a seguir trabajando', a1: 'Seguro: confiamos en nuestro nivel', a2: 'Provocador: lanzar un dardo',
           out0: 'Discurso medido. Reputación {{rep}}, presión {{pressure}}.', out0mate: 'Repartes el mérito con {{who}}, que lo agradece. Reputación {{rep}}, presión {{pressure}}.',
           out1: 'Mensaje firme que gusta a la afición. Popularidad {{pop}}, presión {{pressure}}.', out1mate: 'Mensaje firme que gusta a la afición. Popularidad {{pop}}, presión {{pressure}}.',
           out2: 'El titular corre como la pólvora. Popularidad {{pop}}, reputación {{rep}}, presión {{pressure}}.', out2mate: 'Señalas a {{who}} y no le sienta bien. Popularidad {{pop}}, reputación {{rep}}, presión {{pressure}}.',
           out2rival: 'Avivas la rivalidad con {{who}}. Popularidad {{pop}}, reputación {{rep}}, presión {{pressure}}.',
+          out2duel: 'Lo conviertes en algo personal con {{who}}. Popularidad {{pop}}, reputación {{rep}}, presión {{pressure}}.',
           hot: ' La presión te pasa factura: la moral se resiente.', expired: 'No contestaste a tiempo y la entrevista no se publicó.'
         }
       },
@@ -20117,6 +20308,11 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
         pressure: 'Pressure', pressureHint: 'The spotlight on you. Above 70, interviews wear your morale down.',
         feed: 'News', empty: 'Nothing has been written about you yet.', rivals: 'Rivalries', rivalLine: '{{name}} · knocked you out {{n}} times',
         rivalHeat: ' · tension {{h}}/5',
+        orgRivals: 'Organization rivalries', people: 'Personal rivalries',
+        h2h: '{{w}}-{{l}} in series', h2hDraw: '{{w}}-{{l}}-{{d}} in series', finals: '{{n}} finals ({{won}} won)', elims: 'knocked you out {{n}}',
+        streakW: 'streak: {{n}} wins', streakL: 'streak: {{n}} losses', level: { 1: 'Rivalry', 2: 'Classic' },
+        mateLine: '{{nick}} ({{team}}) · former {{was}} teammate · {{met}} meetings, {{w}}-{{l}}', duelTag: 'Personal duel',
+        next: 'Head to head: {{h2h}}', nextFirst: 'First meeting', nextMates: 'Former teammates across: {{list}}', nextOwed: 'They knocked you out last time: revenge pending',
         topic: { internal_conflict: 'an internal conflict', persona_clash: 'a locker-room clash', contract_dispute: 'a contract dispute', bench_threat: 'the threat of the bench', roster_tension: 'roster tension', coach_fired: 'the coach being fired', results_crisis: 'the results crisis', bad_loss_fallout: 'the fallout of a painful loss' },
         news: {
           title: { v0: '{{team}} win {{event}}', v1: 'Title for {{team}} at {{event}}', v2: '{{event}} has a champion: {{team}}' },
@@ -20132,20 +20328,34 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
           recRating: { v0: 'Personal record: your best season ({{rating}})', v1: 'Never this good: a {{rating}} rating', v2: 'Record season with a {{rating}} rating' },
           recTitles: { v0: '{{n}} career titles', v1: '{{n}} trophies and counting', v2: 'Milestone: {{n}} titles as a pro' },
           rivalry: { v0: 'A rivalry is born: {{opp}} have knocked you out {{n}} times', v1: '{{opp}} are your nemesis again ({{n}} eliminations)', v2: '{{opp}} again: that makes {{n}}' },
-          contro: { v0: 'The press picks up on {{topic}}', v1: 'Noise around the club over {{topic}}', v2: 'Controversy: word gets out about {{topic}}' }
+          contro: { v0: 'The press picks up on {{topic}}', v1: 'Noise around the club over {{topic}}', v2: 'Controversy: word gets out about {{topic}}' },
+          revenge: { v0: 'Revenge served: your team beat {{opp}} at {{event}}', v1: 'Score settled with {{opp}} at {{event}}', v2: '{{opp}} are no longer your nemesis: a win at {{event}}' },
+          overcome: { v0: 'At last: your team beat {{opp}} after {{n}} straight losses', v1: 'The curse is broken: a win over {{opp}} after {{n}} defeats', v2: '{{opp}} finally fall ({{n}} losses left behind)' },
+          dominance: { v0: '{{n}} straight wins over {{opp}}', v1: 'Total control over {{opp}}: {{n}} series won in a row', v2: '{{opp}} cannot crack you: {{n}} straight losses against you' },
+          reunionClub: { v0: 'Reunion: you face {{opp}}, your former club, at {{event}}', v1: 'You meet {{opp}} again, this time as a rival', v2: 'Face to face with your old team {{opp}} at {{event}}' },
+          reunionMate: { v0: 'Reunion with {{nick}}, now at {{team}}', v1: '{{nick}}, your former {{was}} teammate, now plays against you for {{team}}', v2: 'Old teammates, new rivals: {{nick}} ({{team}})' },
+          duel: { v0: 'Personal duel: {{n}} meetings with {{nick}} ({{w}}-{{l}})', v1: '{{nick}} and you, face to face again ({{w}}-{{l}})', v2: 'The rivalry with {{nick}} grows: {{w}}-{{l}} over {{n}} series' },
+          rivalLevel1: { v0: 'A rivalry is born with {{opp}} ({{w}}-{{l}} in series)', v1: '{{opp}} become your rival ({{w}}-{{l}})', v2: 'Open rivalry with {{opp}}: {{w}}-{{l}} and {{elims}} eliminations' },
+          rivalLevel2: { v0: 'It is a classic now: you vs {{opp}} ({{w}}-{{l}})', v1: '{{opp}}, the great rival of your career ({{finals}} finals)', v2: 'The circuit classic: {{opp}} ({{w}}-{{l}})' },
+          mateToRival: { v0: '{{nick}}, your former teammate, joins your rival {{opp}}', v1: 'Blow: {{nick}} moves to {{opp}}', v2: '{{opp}} add {{nick}}, who knows your game well' }
         },
         iv: {
           from: 'Press', summary: 'They want a statement. What you say counts.', body: 'There is a microphone in front of you. Pick the tone: reputation, fans, pressure and your locker room will notice.',
           q: {
             title: 'What did winning {{event}} mean?', bigTitle: '{{event}} champions: what now?', final: 'What was missing in the {{event}} final?',
             elim: 'What happened against {{opp}} at {{event}}?', rivalry: '{{opp}} have knocked you out {{n}} times. Are they your nemesis?',
-            contro: 'How much truth is there in {{topic}}?', proDebut: 'First pro match with {{team}}: how do you feel?'
+            contro: 'How much truth is there in {{topic}}?', proDebut: 'First pro match with {{team}}: how do you feel?',
+            revenge: 'Revenge over {{opp}}: had you circled this one?', overcome: 'You finally beat {{opp}}. What changed?',
+            dominance: '{{n}} straight wins over {{opp}}. Have you figured them out?', reunionClub: 'How does it feel to play {{opp}}, your former club?',
+            reunionMate: 'Across the table today: {{nick}}, your former teammate. What did you say to each other?', duel: '{{nick}} and you are {{w}}-{{l}}. Is it personal?',
+            rivalLevel: '{{opp}} and you: healthy rivalry or something more?', mateToRival: '{{nick}} joins {{opp}}. Does it hurt?'
           },
           a0: 'Humble: credit the team and keep working', a1: 'Confident: we trust our level', a2: 'Provocative: take a jab',
           out0: 'A measured answer. Reputation {{rep}}, pressure {{pressure}}.', out0mate: 'You share the credit with {{who}}, who appreciates it. Reputation {{rep}}, pressure {{pressure}}.',
           out1: 'A firm message fans love. Popularity {{pop}}, pressure {{pressure}}.', out1mate: 'A firm message fans love. Popularity {{pop}}, pressure {{pressure}}.',
           out2: 'The headline spreads like wildfire. Popularity {{pop}}, reputation {{rep}}, pressure {{pressure}}.', out2mate: 'You point at {{who}} and they do not take it well. Popularity {{pop}}, reputation {{rep}}, pressure {{pressure}}.',
           out2rival: 'You fuel the rivalry with {{who}}. Popularity {{pop}}, reputation {{rep}}, pressure {{pressure}}.',
+          out2duel: 'You make it personal with {{who}}. Popularity {{pop}}, reputation {{rep}}, pressure {{pressure}}.',
           hot: ' The pressure takes its toll: your morale suffers.', expired: 'You did not answer in time and the interview was not published.'
         }
       }
@@ -20154,7 +20364,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       var cat = DCS.i18n.catalogs[code];
       if (!cat) return;
       var iv = MEDIA_I18N[code].iv;
-      ['out0', 'out0mate', 'out1', 'out1mate', 'out2', 'out2mate', 'out2rival'].forEach(function (k) { iv[k + 'Hot'] = iv[k] + iv.hot; });
+      ['out0', 'out0mate', 'out1', 'out1mate', 'out2', 'out2mate', 'out2rival', 'out2duel'].forEach(function (k) { iv[k + 'Hot'] = iv[k] + iv.hot; });
       cat.media = MEDIA_I18N[code];
       if (cat.inbox) {
         cat.inbox.press = MEDIA_I18N[code].title;
@@ -20470,6 +20680,10 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     /** MEDIA-01: prensa (reconocimiento, popularidad, reputación, presión, noticias, rivalidades) */
     mediaView: function () {
       return game.state && DCS.engine.media ? DCS.engine.media.view(game.state) : null;
+    },
+    /** RIVAL-01: historial directo y excompañeros frente a una organización */
+    rivalryWith: function (oppId) {
+      return game.state && DCS.engine.media ? DCS.engine.media.rivalryWith(game.state, oppId) : null;
     },
 
     /** Acción de un correo. Devuelve { ok, act, msg?, center?, nav?, expired?, negotiate? }. */
@@ -24643,12 +24857,19 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       var DECm = DCS.engine.decisions;
       var rStyle = DECm && DECm.rivalStyle ? DECm.rivalStyle(rivalOpp.id, live.year) : null;
       var rStyleTxt = rStyle ? t('dec.style.' + rStyle, null, '') : '';
+      /* RIVAL-01: historial directo, nivel de rivalidad, revancha pendiente y excompañeros */
+      var rw = DCS.game.rivalryWith ? DCS.game.rivalryWith(rivalOpp.id) : null;
+      var h2hMeta = !rw || !rw.s ? (rw && rw.mates.length ? '' : t('media.nextFirst'))
+        : t('media.next', { h2h: DCS.ui.h2hText(rw) }) + (rw.level ? ' · ' + t('media.level.' + rw.level) : '');
+      if (rw && rw.owed) h2hMeta += (h2hMeta ? ' · ' : '') + t('media.nextOwed');
+      if (rw && rw.mates.length) h2hMeta += (h2hMeta ? ' · ' : '') + t('media.nextMates', { list: rw.mates.join(', ') });
       vs = bxScoreboard({
         eyebrow: openSer ? t('tourView.rival.score') : t('tourView.rival.next'),
         home: me, away: rivalOpp,
         score: openSer ? scoreNums(openSer.mapsWon, openSer.mapsLost) : '<span class="sep">vs</span>',
         format: TV.fmtOf(live, next),
-        meta: rStyleTxt ? c.esc(t('tourView.rival.style', { style: rStyleTxt })) : ''
+        meta: (rStyleTxt ? c.esc(t('tourView.rival.style', { style: rStyleTxt })) : '') +
+          (h2hMeta ? (rStyleTxt ? '<br>' : '') + '<span class="small">' + c.esc(h2hMeta) + '</span>' : '')
       });
     }
 
@@ -26159,6 +26380,17 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   /* ---------------------------------------------------------
      BANDEJA DE ENTRADA
      --------------------------------------------------------- */
+  /* RIVAL-01: «3-2 en series · 1 finales (0 ganadas) · te ha eliminado 2 · racha: 2 victorias» */
+  function h2hText(r) {
+    var parts = [t(r.d ? 'media.h2hDraw' : 'media.h2h', { w: r.w, l: r.l, d: r.d })];
+    if (r.finals) parts.push(t('media.finals', { n: r.finals, won: r.finalsWon || 0 }));
+    if (r.elims) parts.push(t('media.elims', { n: r.elims }));
+    if (r.streak >= 2) parts.push(t('media.streakW', { n: r.streak }));
+    else if (r.streak <= -2) parts.push(t('media.streakL', { n: -r.streak }));
+    return parts.join(' · ');
+  }
+  DCS.ui.h2hText = h2hText;
+
   function mediaPanel(v) {
     if (!v) return '';
     var meter = function (k) {
@@ -26171,8 +26403,15 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       }).join('') + '</ul>'
       : '<p class="small muted">' + c.esc(t('media.empty')) + '</p>';
     var rivals = v.rivals.length
-      ? '<h3 class="mt">' + c.esc(t('media.rivals')) + '</h3><ul class="lines">' + v.rivals.map(function (r) {
-        return '<li>' + c.esc(t('media.rivalLine', { name: r.name, n: r.elims })) + (r.heat ? c.esc(t('media.rivalHeat', { h: r.heat })) : '') + '</li>';
+      ? '<h3 class="mt">' + c.esc(t('media.orgRivals')) + '</h3><ul class="lines" style="overflow-wrap:anywhere">' + v.rivals.map(function (r) {
+        return '<li><b>' + c.esc(r.name) + '</b> · ' + c.esc(t('media.level.' + (r.level || 1))) + '<br><span class="small muted">' + c.esc(h2hText(r)) +
+          (r.heat ? c.esc(t('media.rivalHeat', { h: r.heat })) : '') + '</span></li>';
+      }).join('') + '</ul>'
+      : '';
+    rivals += v.people && v.people.length
+      ? '<h3 class="mt">' + c.esc(t('media.people')) + '</h3><ul class="lines" style="overflow-wrap:anywhere">' + v.people.map(function (x) {
+        return '<li>' + c.esc(t('media.mateLine', { nick: x.nick, team: x.team || '—', was: x.was || '—', met: x.met, w: x.w, l: x.l })) +
+          (x.duel ? ' · <b>' + c.esc(t('media.duelTag')) + '</b>' : '') + (x.heat ? c.esc(t('media.rivalHeat', { h: x.heat })) : '') + '</li>';
       }).join('') + '</ul>'
       : '';
     return c.card({

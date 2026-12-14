@@ -118,6 +118,21 @@ reputación, la popularidad, la presión y la moral (con presión ≥ 70 desgast
 confianza de un compañero y la tensión con un rival. Sin respuestas, la carrera se
 simula igual que antes. `MD.audit(state)` valida la narrativa. `node tools/media-test.js`.
 
+**Rivalidades** (RIVAL-01, en el mismo `DCS.engine.media`): el historial directo con cada
+organización (series, finales, eliminaciones y rachas) se deriva del histórico de
+torneos, así que persiste toda la carrera y siempre cuadra con lo jugado. La rivalidad
+emerge de los hechos acumulados (eliminación 2 puntos, final 2, serie 0,25, tensión de
+entrevistas 1: «Rivalidad» desde 4 y «Clásico» desde 8, con al menos 2 series). Del
+mismo recorrido salen los momentos: revancha (ganas a quien te eliminó), superación
+(ganas tras 3+ derrotas seguidas), dominio (3 y 5 victorias seguidas) y reencuentro con
+un club anterior. Las rivalidades personales nacen del registro de compañeros
+(`media.mates`): reencuentro con un excompañero, duelo a partir de 3 cruces y fichaje de
+un excompañero por una organización rival. Todo llega como noticia y entrevista (el tono
+provocador aviva la tensión con la organización o el excompañero). Topes: tensión 5 y
+presión por rivalidades 12 al año. No cambia la simulación de partidos. El bloque
+«Próximo rival» del torneo muestra el historial directo, la revancha pendiente y los
+excompañeros. Los hechos anteriores a RIVAL-01 se registran sin titular. `node tools/rival-test.js`.
+
 **Plan de entrenamiento** (FIX-04, `DCS.engine.progression`): la rutina semanal del
 año (ranked, scrims, mecánica, repeticiones, héroes, rivales, colectivo, descanso) se
 elige entre temporadas y persiste. Seis planes; cada hora cuesta energía, rinde con

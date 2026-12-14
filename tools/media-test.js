@@ -223,4 +223,4 @@ ok(totalIv > 0, 'N4: ninguna entrevista en 32 temporadas');
   ok(DCS.game.mediaView() && DCS.game.mediaView().feed.every(n => n.text), 'N8: DCS.game.mediaView sin datos');
 }
 
-console.log('OK: media — ' + totalNews + ' hechos con noticia en 32 temporadas (' + totalTour + ' de torneos), ' + totalIv + ' entrevistas; sin repeticiones ni contradicciones, idempotente y sin rng, simulación idéntica sin respuestas, efectos por tono (reputación/popularidad/presión/moral/confianza/rivalidad), caducidad, tres medidas distintas, ES/EN y guardado.');
+console.log('OK: media — ' + totalNews + ' hechos registrados en 32 temporadas (' + totalTour + ' de torneos), ' + totalIv + ' entrevistas; sin repeticiones ni contradicciones, idempotente y sin rng, simulación idéntica sin respuestas, efectos por tono (reputación/popularidad/presión/moral/confianza/rivalidad), caducidad, tres medidas distintas, ES/EN y guardado.');
