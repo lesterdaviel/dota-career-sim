@@ -16319,6 +16319,52 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     return new DCS.rng.Rng(String(state.seed) + '|WEALTH|' + label, 0);
   }
 
+  /* ---------- ECON-01: historial verificable de la caja personal ----------
+     Todo movimiento de caja pasa por post(): suma o resta, deja una línea en
+     el historial (acotado) y en los totales por año (permanentes). Con clave,
+     un mismo cobro no se aplica dos veces (recargar no duplica pagos).
+     Invariante: cash = lbase + flows.in - flows.out. */
+  var LEDGER_MAX = 200;
+  function ledgerInit(w) {
+    if (w.lv === 1) return;
+    w.lv = 1; w.lbase = money(w.cash); w.flows = { in: 0, out: 0 }; w.ledger = []; w.byYear = {}; w.paid = {};
+  }
+  function post(state, w, cat, amt, key, label) {
+    amt = Math.round(Number(amt) || 0);
+    if (!amt) return false;
+    if (key) { if (w.paid[key] != null) return false; w.paid[key] = state.year; }
+    if (amt < 0 && -amt > w.cash) amt = -w.cash;
+    if (!amt) return false;
+    w.cash = money(w.cash + amt);
+    var Y = w.byYear[state.year] || (w.byYear[state.year] = { in: {}, out: {} });
+    if (amt > 0) { w.flows.in += amt; Y.in[cat] = (Y.in[cat] || 0) + amt; }
+    else { w.flows.out -= amt; Y.out[cat] = (Y.out[cat] || 0) - amt; }
+    w.ledger.unshift({ y: state.year, cat: cat, amt: amt, cash: w.cash, k: key || null, l: label || null });
+    if (w.ledger.length > LEDGER_MAX) w.ledger.length = LEDGER_MAX;
+    return true;
+  }
+  /** comprobación del historial (la usan los tests): lista de problemas */
+  function verify(state) {
+    var w = state.wealth, bad = [];
+    if (!w || w.lv !== 1) return bad;
+    if (w.cash !== w.lbase + w.flows.in - w.flows.out) bad.push('caja ' + w.cash + ' != inicial ' + w.lbase + ' + ingresos ' + w.flows.in + ' - gastos ' + w.flows.out);
+    var tin = 0, tout = 0;
+    Object.keys(w.byYear).forEach(function (y) {
+      var Y = w.byYear[y];
+      Object.keys(Y.in).forEach(function (c) { tin += Y.in[c]; });
+      Object.keys(Y.out).forEach(function (c) { tout += Y.out[c]; });
+    });
+    if (tin !== w.flows.in || tout !== w.flows.out) bad.push('totales por año descuadrados');
+    var keys = {};
+    w.ledger.forEach(function (e, i) {
+      if (e.k) { if (keys[e.k]) bad.push('cobro duplicado ' + e.k); keys[e.k] = 1; }
+      var next = w.ledger[i + 1];
+      if (next && e.cash !== next.cash + e.amt && e.cash !== money(next.cash + e.amt)) bad.push('saldo encadenado roto en ' + i);
+    });
+    if (w.cash < 0) bad.push('caja negativa');
+    return bad;
+  }
+
   function catMeta(id) {
     var list = DCS.data.WEALTH_CATS || [];
     for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
@@ -16386,6 +16432,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     });
     w.pulled = w.pulled || { salary: 0, prize: 0, other: 0 };
     w.notes = Array.isArray(w.notes) ? w.notes : [];
+    ledgerInit(w);
     return w;
   }
 
@@ -16419,9 +16466,10 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     var ds = salary - (w.pulled.salary || 0);
     var dp = prize - (w.pulled.prize || 0);
     var dOther = other - (w.pulled.other || 0);
-    if (ds) w.cash = money(w.cash + ds);
-    if (dp) w.cash = money(w.cash + dp);
-    if (dOther) w.cash = money(w.cash + dOther);
+    /* solo la diferencia con lo ya cobrado: recargar nunca vuelve a pagar */
+    post(state, w, 'salary', ds);
+    post(state, w, 'prize', dp);
+    post(state, w, 'other', dOther);
     w.pulled = { salary: salary, prize: prize, other: other };
     return w;
   }
@@ -16446,7 +16494,144 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   function careerEarnings(state) {
     var e = state.career && state.career.earnings;
     if (!e) return 0;
-    return money((e.salary || 0) + (e.prize || 0) + (e.other || 0));
+    var com = state.wealth && state.wealth.com ? state.wealth.com.earned || 0 : 0;
+    return money((e.salary || 0) + (e.prize || 0) + (e.other || 0) + com);
+  }
+
+  /* ---------- ECON-01: patrocinio y actividades comerciales ----------
+     Ofertas una vez al año, en la misma ventana que el plan de
+     entrenamiento. Salen del atractivo del jugador: reputación, audiencia
+     (popularidad de prensa), rendimiento, trayectoria, región (tamaño del
+     mercado) y tier. Rng propio: no toca el azar deportivo. Cada
+     compromiso cuesta horas (menos entrenamiento), fatiga y estrés. El
+     cobro va atado a la competición: parte al firmar y el resto al cerrar
+     la temporada si has jugado, más un bonus por título. Claves de cobro:
+     recargar no paga dos veces. Dinero personal: nunca toca la caja del club. */
+  var REGION_MARKET = { weu: 1.15, eeu: 1, cn: 1.1, sea: 0.9, na: 1.2, sa: 0.75 };
+  var LOAD_MAX = 3, LOAD_FX = { train: 0.015, fatigue: 2, stress: 1.5 };
+  var BRANDS = ['Nimbus Gear', 'Atlas Peripherals', 'Kyto Seating', 'Voltline Energy', 'Helix Audio', 'Northbyte Hosting', 'Orbit Mobile', 'Pulse Apparel'];
+  function comInit(w) {
+    if (!w.com || typeof w.com !== 'object') w.com = { year: null, offers: [], deals: [], earned: 0 };
+    if (!Array.isArray(w.com.offers)) w.com.offers = [];
+    if (!Array.isArray(w.com.deals)) w.com.deals = [];
+    return w.com;
+  }
+  function appeal(state) {
+    var p = state.player || {}, c = state.career || {};
+    var team = p.teamId && DCS.engine.world ? DCS.engine.world.getTeam(state, p.teamId) : null;
+    var rep = p.reputation || 0;
+    var aud = state.media && typeof state.media.popularity === 'number' ? state.media.popularity : rep * 0.6;
+    var perf = c.lastRating == null ? 45 : c.lastRating;
+    var traj = (c.titles || 0) + (c.tiWon || 0) * 5 + (p.proYears || 0);
+    var region = (team && team.region) || p.region || 'weu';
+    var score = U.clamp(0.35 * rep + 0.35 * aud + 0.15 * U.clamp((perf - 40) * 2, 0, 100) + 0.15 * Math.min(100, traj * 4), 0, 100);
+    return { score: score, rep: rep, aud: aud, perf: perf, traj: traj, region: region, market: REGION_MARKET[region] || 1, tier: team ? team.tier : null };
+  }
+  function loadUsed(C, year) {
+    return C.deals.filter(function (d) { return d.year === year; }).reduce(function (n, d) { return n + d.load; }, 0);
+  }
+  /** ofertas del año (se generan una vez, en la ventana de planificación) */
+  function offersFor(state) {
+    var w = init(state), C = comInit(w), p = state.player;
+    if (!p || !DCS.engine.progression || !DCS.engine.progression.planWindow(state) || C.year === state.year) return C.offers;
+    C.year = state.year; C.offers = [];
+    var a = appeal(state), r = rng(state, 'COM|' + state.year);
+    var sal = (p.contract && p.contract.salary) || 8000;
+    var tm = a.tier === 1 ? 1.4 : a.tier === 2 ? 1 : a.tier === 3 ? 0.7 : 0.5, n = 0;
+    var basis = { score: Math.round(a.score), rep: Math.round(a.rep), aud: Math.round(a.aud), perf: Math.round(a.perf), traj: a.traj, region: a.region };
+    function mk(kind, value, load, extra) {
+      var o = { id: 'c' + state.year + '-' + (n++), kind: kind, year: state.year, value: money(value * a.market * r.range(0.85, 1.15)), load: load, basis: basis };
+      for (var k in extra || {}) o[k] = extra[k];
+      C.offers.push(o);
+    }
+    /* sin un mínimo de atractivo no hay marca que pague (ni migajas que cuesten horas) */
+    if (a.score >= 10 && (a.tier || a.rep >= 35)) {
+      mk('sponsor', Math.max(1500, sal * (0.06 + a.score / 350) * tm), 1, { brand: BRANDS[Math.floor(r.float() * BRANDS.length)] });
+      var last = C.offers[C.offers.length - 1];
+      last.titleBonus = money(last.value * 0.15);
+    }
+    if (a.aud >= 25) mk('stream', 3000 + a.aud * a.aud * 10, 2);
+    if (a.rep >= 45 || a.traj >= 10) mk('appearance', 4000 + a.rep * 250, 1);
+    return C.offers;
+  }
+  function payDeal(state, w, d, part, amount) {
+    if (amount <= 0) return 0;
+    if (!post(state, w, d.kind, amount, 'com|' + d.id + '|' + part, d.brand || null)) return 0;
+    w.com.earned = money((w.com.earned || 0) + amount);
+    d.paid = money((d.paid || 0) + amount);
+    return amount;
+  }
+  function acceptDeal(state, id) {
+    var w = init(state), C = comInit(w), p = state.player;
+    if (!p || !DCS.engine.progression.planWindow(state)) return { ok: false, reason: 'window' };
+    var o = C.offers.filter(function (x) { return x.id === id; })[0];
+    if (!o) return { ok: false, reason: 'gone' };
+    if (loadUsed(C, o.year) + o.load > LOAD_MAX) return { ok: false, reason: 'load' };
+    C.offers = C.offers.filter(function (x) { return x.id !== id; });
+    var d = Object.assign({}, o, { paid: 0, settled: false, outcome: null });
+    C.deals.push(d);
+    if (C.deals.length > 40) C.deals = C.deals.filter(function (x) { return !x.settled; }).concat(C.deals.filter(function (x) { return x.settled; }).slice(-30));
+    /* el compromiso se paga en horas, fatiga y estrés */
+    p.trainingMod = (p.trainingMod || 0) - o.load * LOAD_FX.train;
+    p.fatigue = Math.min(100, (p.fatigue || 0) + o.load * LOAD_FX.fatigue);
+    if (DCS.engine.mind) { var m = DCS.engine.mind.ensure(p); m.stress = Math.min(100, Math.round((m.stress + o.load * LOAD_FX.stress) * 10) / 10); }
+    var now = d.kind === 'appearance' ? d.value : (d.kind === 'sponsor' ? Math.round(d.value / 2) : 0);
+    payDeal(state, w, d, 'sign', now);
+    if (d.kind === 'appearance') { d.settled = true; d.outcome = 'done'; }
+    return { ok: true, deal: d, paidNow: now };
+  }
+  function declineDeal(state, id) {
+    var w = init(state), C = comInit(w);
+    var o = C.offers.filter(function (x) { return x.id === id; })[0];
+    if (!o) return { ok: false, reason: 'gone' };
+    C.offers = C.offers.filter(function (x) { return x.id !== id; });
+    return { ok: true };
+  }
+  /** cierre de los acuerdos de temporadas ya jugadas (idempotente) */
+  function settleDeals(state) {
+    var w = init(state), C = comInit(w), paid = 0;
+    C.deals.forEach(function (d) {
+      if (d.settled) return;
+      var h = (state.history || []).filter(function (x) { return x.year === d.year; })[0];
+      if (!h) return;
+      var played = !!(h.acc && h.acc.maps > 0);
+      if (d.kind === 'sponsor') {
+        paid += payDeal(state, w, d, 'end', played ? d.value - Math.round(d.value / 2) : 0);
+        paid += payDeal(state, w, d, 'titles', played ? (d.titleBonus || 0) * (h.titles || 0) : 0);
+        d.outcome = played ? (h.titles ? 'bonus' : 'met') : 'missed';
+      } else if (d.kind === 'stream') {
+        paid += payDeal(state, w, d, 'end', d.value);
+        d.outcome = 'done';
+      }
+      d.titles = h.titles || 0;
+      d.settled = true;
+    });
+    /* las ofertas de un año ya empezado sin firmar caducan */
+    if (C.offers.length && !DCS.engine.progression.planWindow(state)) C.offers = [];
+    return paid;
+  }
+  function commercialSync(state) {
+    if (!state || !state.player) return 0;
+    offersFor(state);
+    return settleDeals(state);
+  }
+  function commercialView(state) {
+    if (!state || !state.player) return null;
+    var w = init(state), C = comInit(w), a = appeal(state);
+    return {
+      window: !!(DCS.engine.progression && DCS.engine.progression.planWindow(state)),
+      offers: C.offers.slice(), deals: C.deals.slice(-8).reverse(),
+      load: loadUsed(C, state.year), loadMax: LOAD_MAX, loadFx: LOAD_FX, earned: money(C.earned || 0),
+      appeal: { score: Math.round(a.score), rep: Math.round(a.rep), aud: Math.round(a.aud), perf: Math.round(a.perf), traj: a.traj, region: a.region, market: a.market },
+      ledger: (w.ledger || []).slice(0, 12),
+      years: Object.keys(w.byYear || {}).map(Number).sort(function (x, y) { return y - x; }).slice(0, 5).map(function (y) {
+        var Y = w.byYear[y], tin = 0, tout = 0;
+        Object.keys(Y.in).forEach(function (c) { tin += Y.in[c]; });
+        Object.keys(Y.out).forEach(function (c) { tout += Y.out[c]; });
+        return { year: y, inc: tin, out: tout, byIn: Y.in, byOut: Y.out };
+      }),
+      check: { base: w.lbase, inc: w.flows.in, out: w.flows.out, cash: w.cash, ok: !verify(state).length }
+    };
   }
 
   function amounts(state) {
@@ -16539,9 +16724,11 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       }
     });
     if (rentIn) {
-      w.cash = money(w.cash + rentIn);
+      post(state, w, 'rent', rentIn, 'rent|' + state.year);
       notes.push('Rentas inmobiliarias: +' + rentIn);
     }
+    /* claves de cobro: solo hace falta recordar las que aún pueden repetirse */
+    Object.keys(w.paid).forEach(function (k) { if (w.paid[k] < state.year - 2) delete w.paid[k]; });
     var after = money(w.cash + bucketsTotal(w));
     var tick = { year: state.year, notes: notes, climate: climate, rent: rentIn,
       startNet: before, endNet: after, variation: after - before };
@@ -16558,7 +16745,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     if (CATS.indexOf(cat) < 0) return { ok: false, reason: 'Categoría no válida.' };
     if (amount < 10000) return { ok: false, reason: 'La cantidad es demasiado pequeña.' };
     if (amount > w.cash) return { ok: false, reason: 'No tienes efectivo suficiente.' };
-    w.cash = money(w.cash - amount);
+    post(state, w, 'invest', -amount, null, cat);
     w.buckets[cat] = money(w.buckets[cat] + amount);
     w.invested[cat] = money(w.invested[cat] + amount);
     return { ok: true, cat: cat, amount: amount, name: catMeta(cat).name };
@@ -16569,13 +16756,13 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     if(CATS.indexOf(cat)<0||!amount||amount>w.buckets[cat])return{ok:false,reason:'Cantidad no disponible.'};
     if(cat==='tech')return{ok:false,reason:'La tecnología no tiene salida inmediata.'};
     var fee=cat==='funds'?.02:(cat==='realEstate'?.06:.10),proceeds=money(amount*(1-fee));
-    w.buckets[cat]=money(w.buckets[cat]-amount);w.cash=money(w.cash+proceeds);return{ok:true,name:catMeta(cat).name,proceeds:proceeds};
+    w.buckets[cat]=money(w.buckets[cat]-amount);post(state,w,'withdraw',proceeds,null,cat);return{ok:true,name:catMeta(cat).name,proceeds:proceeds};
   }
 
   function luxury(state, amount) {
     var w=pull(state);amount=money(amount);
     if(amount<10000||amount>w.cash)return{ok:false,reason:'No tienes efectivo suficiente.'};
-    w.cash=money(w.cash-amount);w.luxurySpent=money((w.luxurySpent||0)+amount);
+    post(state,w,'luxury',-amount);w.luxurySpent=money((w.luxurySpent||0)+amount);
     state.player.morale=U.clamp(state.player.morale+Math.min(8,2+amount/50000),0,100);
     state.player.reputation=U.clamp(state.player.reputation+Math.min(2,amount/125000),0,100);
     w.notes.push('Estilo de vida: -'+amount+'; recuperas moral y visibilidad.');return{ok:true,amount:amount};
@@ -16715,8 +16902,60 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     amounts: amounts,
     classify: classify,
     attachLegacy: attachLegacy,
-    cats: CATS
+    cats: CATS,
+    /* ECON-01 */
+    verify: verify, appeal: appeal, offersFor: offersFor, acceptDeal: acceptDeal, declineDeal: declineDeal,
+    settleDeals: settleDeals, commercialSync: commercialSync, commercialView: commercialView,
+    LOAD_MAX: LOAD_MAX, LOAD_FX: LOAD_FX, REGION_MARKET: REGION_MARKET
   };
+
+  if (DCS.i18n && DCS.i18n.catalogs) {
+    var ECON_I18N = {
+      es: {
+        title: 'Patrocinio y actividades comerciales', earned: 'Ingresos comerciales de la carrera: {{v}}',
+        sub: 'Ofertas una vez al año, entre temporadas. Salen de tu reputación, tu audiencia, tu rendimiento, tu trayectoria y el tamaño del mercado de tu región. Cada compromiso te quita horas de entrenamiento y suma fatiga y estrés.',
+        appeal: 'Atractivo comercial {{score}}/100 · reputación {{rep}} · audiencia {{aud}} · rendimiento {{perf}} · trayectoria {{traj}} · mercado: {{region}}',
+        load: 'Compromisos este año: {{used}}/{{max}}',
+        kind: { sponsor: 'Patrocinio personal de {{brand}}', stream: 'Creación de contenido y streaming', appearance: 'Evento promocional' },
+        sponsorTerms: 'Cobras {{half}} al firmar y el resto al cerrar la temporada si juegas; +{{bonus}} por cada título.',
+        streamTerms: 'Se cobra entero al cerrar la temporada.', appearanceTerms: 'Se cobra al firmar.',
+        cost: 'Coste: {{load}} de carga (entrenamiento -{{train}} %, fatiga +{{fatigue}}, estrés +{{stress}}).',
+        accept: 'Firmar', decline: 'Rechazar', noOffers: 'Este año no hay ofertas para ti: sube tu reputación, tu audiencia o tu rendimiento.',
+        closed: 'Las ofertas llegan entre temporadas, cuando eliges el plan de entrenamiento.',
+        deals: 'Tus acuerdos', paid: 'cobrado {{paid}} de {{value}}',
+        outcome: { open: 'en curso', met: 'cumplido', bonus: 'cumplido con {{n}} títulos', missed: 'incumplido: no jugaste (sin segundo pago)', done: 'liquidado' },
+        signed: 'Acuerdo firmado. Cobras {{v}} ahora.', declined: 'Oferta rechazada.',
+        why: { window: 'Solo se firma entre temporadas.', gone: 'La oferta ya no está disponible.', load: 'Demasiados compromisos este año: perderías el foco.', none: '' },
+        ledger: 'Movimientos de tu dinero', noMoves: 'Sin movimientos todavía.', byYear: 'Por año',
+        yearLine: 'ingresos {{inc}} · gastos {{out}}',
+        checkOk: 'Cuadra: inicial {{base}} + ingresos {{inc}} − gastos {{out}} = caja {{cash}}',
+        checkBad: 'No cuadra: inicial {{base}} + ingresos {{inc}} − gastos {{out}} ≠ caja {{cash}}',
+        cat: { salary: 'Salario', prize: 'Premios', other: 'Bonus y eventos', rent: 'Rentas', invest: 'Inversión', withdraw: 'Venta de inversión', luxury: 'Estilo de vida', sponsor: 'Patrocinio', stream: 'Streaming', appearance: 'Evento promocional' }
+      },
+      en: {
+        title: 'Sponsorship and commercial activity', earned: 'Career commercial income: {{v}}',
+        sub: 'Offers once a year, between seasons. They come from your reputation, audience, performance, track record and the size of your region\'s market. Every commitment takes training hours and adds fatigue and stress.',
+        appeal: 'Commercial appeal {{score}}/100 · reputation {{rep}} · audience {{aud}} · performance {{perf}} · track record {{traj}} · market: {{region}}',
+        load: 'Commitments this year: {{used}}/{{max}}',
+        kind: { sponsor: 'Personal sponsorship from {{brand}}', stream: 'Content creation and streaming', appearance: 'Promotional event' },
+        sponsorTerms: 'You get {{half}} on signing and the rest when the season closes if you play; +{{bonus}} per title.',
+        streamTerms: 'Paid in full when the season closes.', appearanceTerms: 'Paid on signing.',
+        cost: 'Cost: {{load}} load (training -{{train}} %, fatigue +{{fatigue}}, stress +{{stress}}).',
+        accept: 'Sign', decline: 'Decline', noOffers: 'No offers for you this year: raise your reputation, audience or performance.',
+        closed: 'Offers arrive between seasons, when you pick the training plan.',
+        deals: 'Your deals', paid: 'paid {{paid}} of {{value}}',
+        outcome: { open: 'ongoing', met: 'fulfilled', bonus: 'fulfilled with {{n}} titles', missed: 'breached: you did not play (no second payment)', done: 'settled' },
+        signed: 'Deal signed. You get {{v}} now.', declined: 'Offer declined.',
+        why: { window: 'Deals are only signed between seasons.', gone: 'The offer is no longer available.', load: 'Too many commitments this year: you would lose focus.', none: '' },
+        ledger: 'Your money movements', noMoves: 'No movements yet.', byYear: 'By year',
+        yearLine: 'income {{inc}} · spending {{out}}',
+        checkOk: 'Balanced: opening {{base}} + income {{inc}} − spending {{out}} = cash {{cash}}',
+        checkBad: 'Not balanced: opening {{base}} + income {{inc}} − spending {{out}} ≠ cash {{cash}}',
+        cat: { salary: 'Salary', prize: 'Prizes', other: 'Bonuses and events', rent: 'Rent', invest: 'Investment', withdraw: 'Investment sale', luxury: 'Lifestyle', sponsor: 'Sponsorship', stream: 'Streaming', appearance: 'Promotional event' }
+      }
+    };
+    ['es', 'en'].forEach(function (code) { if (DCS.i18n.catalogs[code]) DCS.i18n.catalogs[code].econ = ECON_I18N[code]; });
+  }
 })(window.DCS = window.DCS || {});
 
 </script>
@@ -20693,6 +20932,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       if (p.reputation > c.peakReputation) c.peakReputation = Math.round(p.reputation);
       /* MEDIA-01: noticias y entrevistas de lo que ya ha pasado (idempotente, sin rng) */
       if (DCS.engine.media) DCS.engine.media.sync(game.state);
+      /* ECON-01: ofertas comerciales del año y cierre de acuerdos (idempotente) */
+      if (DCS.engine.finance && DCS.engine.finance.commercialSync) DCS.engine.finance.commercialSync(game.state);
       DCS.store.save(game.state);
       /* FIX-01: avisa una vez cada vez que el guardado pasa a fallar.
          'blocked' ya lo explica la portada (solo vive en la pestaña). */
@@ -20904,6 +21145,21 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     mediaView: function () {
       return game.state && DCS.engine.media ? DCS.engine.media.view(game.state) : null;
     },
+    /** ECON-01: patrocinio, actividades comerciales e historial de la caja personal */
+    commercialView: function () {
+      if (!game.state || !game.state.player) return null;
+      DCS.engine.finance.offersFor(game.state);
+      return DCS.engine.finance.commercialView(game.state);
+    },
+    acceptDeal: function (id) {
+      if (!game.state || !game.state.player) return { ok: false, reason: 'none' };
+      return atomic(function (s) { return DCS.engine.finance.acceptDeal(s, id); });
+    },
+    declineDeal: function (id) {
+      if (!game.state || !game.state.player) return { ok: false, reason: 'none' };
+      return atomic(function (s) { return DCS.engine.finance.declineDeal(s, id); });
+    },
+
     /** MIND-01: estado mental (lectura) y desconectar unos días (atómico) */
     mindView: function () {
       return game.state && DCS.engine.mind ? DCS.engine.mind.view(game.state) : null;
@@ -24717,8 +24973,54 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     }
     var investCard = c.card({ title: t('ui.whatWithMoney', null, '¿Qué haces con el dinero?'), subtitle: t('ui.fewDecisions', null, 'Pocas decisiones. Sin microgestión.'), body: investBody });
     if(!done && snap.cash>=25000) investCard += c.card({title:t('ui.luxuryTitle', null, 'Lujo y estilo de vida'),subtitle:t('ui.luxurySub', null, 'No produce rentabilidad.'),body:'<p class="small muted">'+t('ui.luxuryBody', null, 'Mejora moderadamente moral y reputación, pero el dinero no vuelve.')+' '+t('ui.spentLabel', null, 'Gastado')+': '+fmt.money(snap.luxurySpent||0)+'</p><div class="row">'+c.btn(t('ui.spendAmount', {amount: fmt.money(25000)}, 'Gastar '+fmt.money(25000)),'wealth-luxury',{value:'25000',variant:'ghost'})+(snap.cash>=100000?c.btn(t('ui.spendAmount', {amount: fmt.money(100000)}, 'Gastar '+fmt.money(100000)),'wealth-luxury',{value:'100000',variant:'ghost'}):'')+'</div>'});
-    return head + k + incomeEvo + yieldCard + c.card({ title: t('ui.investments', null, 'Inversiones'), body: buckets + sellBody }) + yearCard + investCard;
+    return head + k + incomeEvo + commercialCard(DCS.game.commercialView(), done) + yieldCard + c.card({ title: t('ui.investments', null, 'Inversiones'), body: buckets + sellBody }) + yearCard + investCard + ledgerCard(DCS.game.commercialView());
   };
+
+  /* ECON-01: patrocinio y actividades comerciales */
+  function commercialCard(v, done) {
+    if (!v || done) return '';
+    var fx = v.loadFx;
+    var offer = function (o) {
+      var extra = o.kind === 'sponsor' ? t('econ.sponsorTerms', { half: fmt.money(Math.round(o.value / 2)), bonus: fmt.money(o.titleBonus || 0) })
+        : o.kind === 'stream' ? t('econ.streamTerms') : t('econ.appearanceTerms');
+      return '<li><b>' + c.esc(t('econ.kind.' + o.kind, { brand: o.brand || '' })) + '</b> · ' + c.esc(fmt.money(o.value)) +
+        '<br><span class="small muted">' + c.esc(extra) + ' ' + c.esc(t('econ.cost', { load: o.load, train: Math.round(o.load * fx.train * 1000) / 10, fatigue: o.load * fx.fatigue, stress: o.load * fx.stress })) + '</span>' +
+        '<div class="row">' + c.btn(t('econ.accept'), 'econ-accept', { value: o.id, variant: 'ghost' }) + c.btn(t('econ.decline'), 'econ-decline', { value: o.id, variant: 'ghost' }) + '</div></li>';
+    };
+    var deal = function (d) {
+      return '<li>' + c.esc(String(d.year)) + ' · ' + c.esc(t('econ.kind.' + d.kind, { brand: d.brand || '' })) + ' · ' +
+        c.esc(t('econ.paid', { paid: fmt.money(d.paid || 0), value: fmt.money(d.value) })) + ' · ' +
+        c.esc(t('econ.outcome.' + (d.settled ? (d.outcome || 'done') : 'open'), { n: d.titles || 0 })) + '</li>';
+    };
+    var a = v.appeal;
+    var body = '<p class="small muted">' + c.esc(t('econ.sub')) + '</p>' +
+      '<p class="small">' + c.esc(t('econ.appeal', { score: a.score, rep: a.rep, aud: a.aud, perf: a.perf, traj: a.traj, region: (DCS.data.regionName ? DCS.data.regionName(a.region) : a.region) })) + '</p>' +
+      '<p class="small"><b>' + c.esc(t('econ.load', { used: v.load, max: v.loadMax })) + '</b></p>' +
+      (v.window
+        ? (v.offers.length ? '<ul class="lines" style="overflow-wrap:anywhere">' + v.offers.map(offer).join('') + '</ul>' : '<p class="small muted">' + c.esc(t('econ.noOffers')) + '</p>')
+        : '<p class="small muted">' + c.esc(t('econ.closed')) + '</p>') +
+      (v.deals.length ? '<h3 class="mt">' + c.esc(t('econ.deals')) + '</h3><ul class="lines" style="overflow-wrap:anywhere">' + v.deals.map(deal).join('') + '</ul>' : '');
+    return c.card({ title: t('econ.title'), subtitle: t('econ.earned', { v: fmt.money(v.earned) }), body: body });
+  }
+  /* ECON-01: historial verificable de ingresos y gastos personales */
+  function ledgerCard(v) {
+    if (!v) return '';
+    var row = function (e) {
+      return '<li><b>' + c.esc(String(e.y)) + '</b> · ' + c.esc(t('econ.cat.' + e.cat, null, e.cat)) + (e.l ? ' (' + c.esc(e.l) + ')' : '') + ' · ' +
+        '<span class="' + (e.amt >= 0 ? 'tone-good' : 'tone-bad') + '">' + (e.amt >= 0 ? '+' : '−') + c.esc(fmt.money(Math.abs(e.amt))) + '</span>' +
+        ' <span class="small muted">→ ' + c.esc(fmt.money(e.cash)) + '</span></li>';
+    };
+    var years = v.years.map(function (y) {
+      return '<li><b>' + c.esc(String(y.year)) + '</b> · ' + c.esc(t('econ.yearLine', { inc: fmt.money(y.inc), out: fmt.money(y.out) })) + '</li>';
+    }).join('');
+    var ch = v.check;
+    return c.card({
+      title: t('econ.ledger'),
+      subtitle: t(ch.ok ? 'econ.checkOk' : 'econ.checkBad', { base: fmt.money(ch.base), inc: fmt.money(ch.inc), out: fmt.money(ch.out), cash: fmt.money(ch.cash) }),
+      body: (v.ledger.length ? '<ul class="lines" style="overflow-wrap:anywhere">' + v.ledger.map(row).join('') + '</ul>' : '<p class="small muted">' + c.esc(t('econ.noMoves')) + '</p>') +
+        (years ? '<h3 class="mt">' + c.esc(t('econ.byYear')) + '</h3><ul class="lines">' + years + '</ul>' : '')
+    });
+  }
 
   /* Selector de cantidad a invertir: nunca fuerza el 100% del cash.
      Tope normal 90%; el 100% solo es alcanzable marcando la casilla
@@ -28686,6 +28988,15 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
           if (app.openMail === value) app.openMail = null;
           app.render();
           return;
+
+        case 'econ-accept':
+        case 'econ-decline': {
+          /* ECON-01: firmar o rechazar una oferta comercial */
+          var er = action === 'econ-accept' ? DCS.game.acceptDeal(value) : DCS.game.declineDeal(value);
+          app.toast(er.ok ? DCS.t(action === 'econ-accept' ? 'econ.signed' : 'econ.declined', { v: fmt.money(er.paidNow || 0) }) : DCS.t('econ.why.' + er.reason, null, ''));
+          app.render();
+          return;
+        }
 
         case 'mind-rest': {
           /* MIND-01: desconectar unos días (una vez por temporada) */

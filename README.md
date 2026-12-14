@@ -163,6 +163,30 @@ porque las malas rachas ya no se hunden sin remedio. `baseline-test` pasa de tí
 mediana 1 / p90 2 / máx. 11 a 0 / 4 / 16, sin TI en ambos casos.
 `node tools/mind-test.js`.
 
+**Economía personal** (ECON-01, en `DCS.engine.finance`, pantalla Finanzas): todo movimiento
+de la caja personal pasa por `post()`. Cada uno deja una línea con el saldo resultante y
+suma a unos totales por año que no se borran. Se puede comprobar que caja = inicial +
+ingresos − gastos (`finance.verify`). Los cobros con clave, como el patrocinio o las
+rentas, no se aplican dos veces, y el salario y los premios siguen tomando solo la
+diferencia con lo ya cobrado, así que recargar no duplica pagos.
+
+Patrocinio y actividades comerciales: una vez al año, en la ventana del plan de
+entrenamiento, llegan ofertas según tu atractivo (reputación, audiencia de prensa,
+rendimiento y trayectoria), el tamaño del mercado de tu región y tu tier. Usan un azar
+propio, sin tocar el deportivo. Hay tres tipos:
+- **Patrocinio personal:** pide atractivo ≥ 10 y paga como mínimo 1.500 $. Cobras la mitad
+  al firmar, el resto al cerrar la temporada solo si has jugado, más un bonus por título.
+- **Streaming:** pide audiencia ≥ 25 y se cobra al cerrar la temporada.
+- **Evento promocional:** se cobra al firmar.
+
+Cada compromiso cuesta, por unidad de carga, un 1,5 % de entrenamiento, +2 de fatiga y
++1,5 de estrés, con un máximo de 3 unidades al año. Firmar no siempre sale a cuenta:
+alguna carrera progresa menos y cobra peores contratos. En la medición, lo comercial
+llega como mucho al 23 % de los ingresos.
+
+El dinero personal nunca toca la caja del club del modo manager (`mgrCareer.finance`).
+`node tools/econ-test.js`.
+
 **Plan de entrenamiento** (FIX-04, `DCS.engine.progression`): la rutina semanal del
 año (ranked, scrims, mecánica, repeticiones, héroes, rivales, colectivo, descanso) se
 elige entre temporadas y persiste. Seis planes; cada hora cuesta energía, rinde con
