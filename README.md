@@ -15,9 +15,10 @@ No es una web de estadísticas ni un clon de otro juego. El núcleo es:
 
 ## Cómo jugar
 
-**Opción 1 — sin nada instalado:** abre `dist/index.html` con doble clic. El juego no
-usa build, ni dependencias, ni servidor. (El `index.html` de la raíz es una versión
-modular congelada, no lo que se juega: ver `ARCHITECTURE.md`.)
+**Opción 1 — sin nada instalado:** abre `dist/index.html` (o el `index.html` de la
+raíz) con doble clic. El juego no usa build, ni dependencias, ni servidor. Los dos son
+copias byte a byte de `cursor-merge/latest-cursor2.html`; el de la raíz es el que
+publica GitHub Pages (ver `ARCHITECTURE.md`).
 
 **Opción 2 — servido por HTTP** (útil si tu navegador restringe `localStorage` en `file://`):
 

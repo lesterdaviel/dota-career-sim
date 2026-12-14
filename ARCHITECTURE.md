@@ -32,9 +32,12 @@ Recursos remotos (comprobado con `tools/qa.sh`, check «dominios remotos»):
 | Recurso | Uso | Permiso verificado | Sin red |
 |---|---|---|---|
 | `flagcdn.com` | Banderas de países | Sí: «The flag images … are in the public domain and can be used freely without restriction» (flagpedia.net/terms, operador de flagcdn); el embed por `<img>` es el uso documentado en flagpedia.net/download/api | El juego funciona; se ve el texto alternativo |
-| `fonts.googleapis.com` / `fonts.gstatic.com` | Tipografía Saira Condensed | Licencia SIL Open Font License | Cae a la fuente del sistema |
 | `cdn.cloudflare.steamstatic.com` | Retratos reales de los héroes | **No**: Valve no da permiso explícito para mostrar su arte en una web de terceros (el permiso de «Fan Art» del Steam Subscriber Agreement §2.D es para obras de fans no comerciales y no menciona webs ni enlazado). Se mantienen **por decisión del usuario (9 dic 2026), con el riesgo de marca aceptado** | Retrato propio inline (iniciales sobre el color del atributo) vía `onerror` |
 | `dltv.org/ranking` | Enlace de crédito del catálogo (no se descarga nada) | — | — |
+
+Las tipografías (Source Sans 3 y Barlow Condensed) no son remotas: van en
+`fonts/` como `.woff2` locales con sus licencias SIL OFL 1.1 (`fonts/OFL-*.txt`)
+y caen a Arial / Arial Narrow si faltan.
 
 **Imágenes incrustadas con riesgo de marca aceptado** (decisión del usuario,
 9 dic 2026): la medalla de rango «Ancestral I» de Dota y los logos de The
@@ -94,7 +97,7 @@ versión legible del motor antiguo. Ningún test actual lo usa: todos cargan
 | `tools/load-dist.js` | Carga el monolito en Node con un stub de DOM, para los tests | no | no | medio | Mantener junto al monolito |
 | `tools/*-test.js` (26) | Tests sobre `dist/index.html` (motor, mapa por fases, hero pool, draft, rendimiento por posición, contratos y negociación, finanzas, torneos, mundo, guardado…) | no | no | bajo | `bash tools/qa.sh` antes de publicar |
 | `tools/qa.sh` | Ejecuta los tests y comprueba copias, dominios remotos y logos | no | no | bajo | Antes de cada push |
-| `tools/serve.ps1` | Servidor estático local (usar `-Root dist`) | no | no | bajo | Opcional |
+| `tools/serve.ps1` | Servidor estático local; sirve la raíz del repo (su `index.html` es copia del monolito); `-Root dist` es opcional | no | no | bajo | Opcional |
 | `.claude/launch.json` | Arranque del preview | no | no | bajo | — |
 | `README.md` · `ARCHITECTURE.md` | Documentación | no | no | bajo | Mantener al día |
 | `design-demos/direction-approved.md` | Dirección artística aprobada (D1/D2/D3) | no | no | bajo | Referencia viva de diseño |
