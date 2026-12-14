@@ -19788,6 +19788,388 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
 </script>
 <script>
 /* ============================================================
+   ENGINE / MEDIA — prensa y entrevistas (MEDIA-01)
+   ------------------------------------------------------------
+   Las noticias salen SOLO de hechos ya cerrados del estado: torneos
+   registrados, traspasos del mundo, eventos resueltos e histórico.
+   Un hecho = una noticia (clave única en media.seen), así que no se
+   repiten ni se contradicen. Sin RNG: la variante del titular sale
+   de un hash de la clave y nunca repite la última de su tipo.
+   Tres medidas distintas: reconocimiento competitivo (derivado de
+   resultados, no se guarda), popularidad (afición: la mueven noticias
+   y entrevistas) y reputación profesional (player.reputation; aquí
+   solo la tocan las respuestas). La presión 0-100 crece con el foco.
+   Solo las respuestas tocan reputación, moral y confianza, así que
+   una carrera sin entrevistas contestadas se simula igual que antes.
+   ============================================================ */
+(function (DCS) {
+  'use strict';
+  var U = DCS.util;
+  var FEED_MAX = 40, IV_PER_YEAR = 3, VARIANTS = 3, MOVES_PER_SYNC = 3;
+  var CONTRO = { internal_conflict: 1, persona_clash: 1, contract_dispute: 1, bench_threat: 1, roster_tension: 1, coach_fired: 1, results_crisis: 1, bad_loss_fallout: 1 };
+  var IV_KINDS = { title: 1, bigTitle: 1, final: 1, elim: 1, rivalry: 1, contro: 1, proDebut: 1 };
+  var TITLE_MILESTONES = [3, 5, 10, 20];
+  /* tono 0 humilde · 1 seguro · 2 provocador. Pequeños y con tope. */
+  var TONES = [
+    { rep: 1, pop: 0, pressure: -6, morale: 1, bond: 1 },
+    { rep: 0.5, pop: 2, pressure: 3, morale: 2, bond: 0 },
+    { rep: -2, pop: 4, pressure: 8, morale: 0, bond: -1 }
+  ];
+  function clamp(v) { return Math.round(U.clamp(v, 0, 100)); }
+  function t(k, v, fb) { return DCS.t ? DCS.t(k, v || null, fb || '') : (fb || k); }
+
+  function ensure(state) {
+    if (!state.media || typeof state.media !== 'object') state.media = {};
+    var m = state.media, p = state.player;
+    if (typeof m.popularity !== 'number') m.popularity = clamp((p ? p.reputation : 10) * 0.6);
+    if (typeof m.pressure !== 'number') m.pressure = 20;
+    if (!m.seen || typeof m.seen !== 'object') m.seen = {};
+    if (!Array.isArray(m.feed)) m.feed = [];
+    if (!m.last || typeof m.last !== 'object') m.last = {};
+    if (!m.rivals || typeof m.rivals !== 'object') m.rivals = {};
+    if (!m.iv || typeof m.iv !== 'object') m.iv = {};
+    if (!Array.isArray(m.log)) m.log = [];
+    if (typeof m.year !== 'number') m.year = state.year;
+    return m;
+  }
+
+  /* todos los torneos de la carrera, sin duplicar (la temporada recién
+     cerrada comparte registros con el histórico) */
+  function tournaments(state) {
+    var by = {}, out = [];
+    function add(x) { if (x && x.id && !by[x.id]) { by[x.id] = x; out.push(x); } }
+    (state.history || []).forEach(function (h) { (h.tournaments || []).forEach(add); });
+    ((state.season && state.season.tournaments) || []).forEach(add);
+    return out;
+  }
+  function placePts(pl) { return pl === 1 ? 3 : pl === 2 ? 1.8 : pl <= 4 ? 1 : pl <= 8 ? 0.4 : 0.1; }
+  /** reconocimiento competitivo 0-100: solo resultados, con olvido anual */
+  function recognition(state) {
+    var x = 0;
+    tournaments(state).forEach(function (r) {
+      if (r.kind === 'qualifier' || typeof r.placement !== 'number') return;
+      x += (r.prestige || 1) * placePts(r.placement) * Math.pow(0.75, Math.max(0, state.year - (r.year || state.year)));
+    });
+    return Math.round(100 * (1 - Math.exp(-x / 30)));
+  }
+  /* quien te dejó fuera: la última serie perdida del torneo */
+  function knockedBy(r) {
+    if (!r || r.placement === 1) return null;
+    var lost = (r.log || []).filter(function (e) { return e && e.won === false && e.opp && e.opp.id; });
+    return lost.length ? lost[lost.length - 1].opp : null;
+  }
+  function tourKind(r) {
+    if (!r || r.kind === 'qualifier' || typeof r.placement !== 'number') return null;
+    if (r.placement === 1) return (r.prestige || 0) >= 8 ? 'bigTitle' : 'title';
+    if (r.result === 'ELIMINATED_GROUPS') return 'groups';
+    if (r.placement === 2) return 'final';
+    return knockedBy(r) ? 'elim' : null;
+  }
+
+  function variant(m, kind, key) {
+    var v = DCS.rng.hashString(key) % VARIANTS;
+    if (m.last[kind] === v) v = (v + 1) % VARIANTS;
+    m.last[kind] = v;
+    return v;
+  }
+  function news(state, m, key, kind, year, vars, fx) {
+    if (m.seen[key]) return null;
+    m.seen[key] = year;
+    var n = { k: key, kind: kind, year: year, v: variant(m, kind, key), vars: vars || {} };
+    m.feed.unshift(n);
+    if (m.feed.length > FEED_MAX) m.feed.length = FEED_MAX;
+    if (fx && fx.pop) m.popularity = clamp(m.popularity + fx.pop);
+    if (fx && fx.pressure) m.pressure = clamp(m.pressure + fx.pressure);
+    if (IV_KINDS[kind] && year === state.year) interview(state, m, n);
+    return n;
+  }
+
+  function openInterview(state) {
+    var o = null;
+    (state.inbox || []).forEach(function (x) { if (!o && x && x.category === 'press' && !x.resolved && !x.deleted) o = x; });
+    return o;
+  }
+  function interview(state, m, n) {
+    var y = state.year, IB = DCS.engine.inbox;
+    if (!IB || (m.iv[y] || 0) >= IV_PER_YEAR || openInterview(state)) return null;
+    m.iv[y] = (m.iv[y] || 0) + 1;
+    var vars = {};
+    for (var k in n.vars) if (typeof n.vars[k] === 'string' || typeof n.vars[k] === 'number') vars[k] = String(n.vars[k]);
+    return IB.push(state, {
+      dedupeKey: 'iv:' + n.k, category: 'press', fromKey: 'media.iv.from',
+      subjectKey: 'media.iv.q.' + n.kind, subjectVars: vars,
+      summaryKey: 'media.iv.summary', bodyKey: 'media.iv.body', bodyVars: vars,
+      meta: { kind: 'interview', topic: n.kind, fact: n.k, year: y, rivalId: n.vars.oppId || null, rival: n.vars.opp || null },
+      actions: [0, 1, 2].map(function (i) { return { id: 'interview', value: i, labelKey: 'media.iv.a' + i, confirm: true }; })
+    });
+  }
+
+  /* cambio de año: la popularidad se asienta hacia el reconocimiento, la
+     presión baja hacia su base y las entrevistas sin contestar caducan */
+  function roll(state, m) {
+    m.popularity = clamp(m.popularity * 0.85 + recognition(state) * 0.15);
+    m.pressure = clamp(m.pressure * 0.5 + (10 + m.popularity * 0.3) * 0.5);
+    (state.inbox || []).forEach(function (x) {
+      if (x && x.category === 'press' && !x.resolved && DCS.engine.inbox) DCS.engine.inbox.resolve(state, x.id, 'media.iv.expired', null);
+    });
+    for (var y in m.iv) if (Number(y) < state.year) delete m.iv[y];
+    m.year = state.year;
+  }
+
+  /** genera lo que falte a partir del estado; idempotente */
+  function sync(state) {
+    if (!state || !state.player || !state.world) return 0;
+    var m = ensure(state), p = state.player, before = m.feed.length + Object.keys(m.seen).length;
+    if (m.year !== state.year) roll(state, m);
+    var s = state.season, hist = state.history || [];
+
+    /* debut profesional y estreno con cada club */
+    var playedBefore = hist.some(function (h) { return (h.stints || []).some(function (x) { return x.acc && x.acc.maps > 0; }); });
+    ((s && s.stints) || []).forEach(function (st) {
+      if (!st.teamId || !(st.acc && st.acc.maps > 0)) return;
+      if (!playedBefore) news(state, m, 'prodebut', 'proDebut', s.year, { team: st.teamName }, { pop: 2 });
+      else news(state, m, 'debut:' + st.teamId + ':' + s.year, 'debut', s.year, { team: st.teamName }, { pop: 1 });
+      playedBefore = true;
+    });
+
+    /* resultados de la temporada en curso (registros ya cerrados) */
+    ((s && s.tournaments) || []).forEach(function (r) {
+      var kind = tourKind(r);
+      if (!kind) return;
+      var opp = knockedBy(r), big = (r.prestige || 0) >= 8;
+      var fx = kind === 'bigTitle' ? { pop: 6, pressure: 4 } : kind === 'title' ? { pop: 3, pressure: 2 }
+        : kind === 'final' ? { pop: 1 } : kind === 'groups' ? { pop: -2, pressure: big ? 4 : 2 } : { pop: -1, pressure: big ? 2 : 0 };
+      news(state, m, 'tour:' + r.id, kind, r.year || s.year, { event: r.name, team: r.teamName, opp: opp ? opp.name : '', oppId: opp ? opp.id : '', place: r.placement }, fx);
+    });
+
+    /* rivalidades: quien te elimina una y otra vez */
+    var count = {};
+    tournaments(state).forEach(function (r) {
+      var o = tourKind(r) ? knockedBy(r) : null;
+      if (!o) return;
+      count[o.id] = count[o.id] || { name: o.name, n: 0 };
+      count[o.id].n++;
+    });
+    Object.keys(count).forEach(function (id) {
+      var c = count[id], rv = m.rivals[id] || (m.rivals[id] = { name: c.name, elims: 0, heat: 0 });
+      rv.name = c.name; rv.elims = c.n;
+      [2, 4].forEach(function (n) { if (c.n >= n) news(state, m, 'rival:' + id + ':' + n, 'rivalry', state.year, { opp: c.name, oppId: id, n: n }, { pressure: 3 }); });
+    });
+
+    /* cambios de plantilla en tu club (registro del mercado del mundo) */
+    var moves = 0;
+    ((state.world && state.world.transfers) || []).forEach(function (e) {
+      if (moves >= MOVES_PER_SYNC || !e || e.teamId !== p.teamId || e.year < state.year - 1) return;
+      if (e.reason === 'renewal' || e.reason === 'paycut') return;
+      var kind = e.in ? 'signIn' : (e.reason === 'retire' ? 'retire' : 'signOut');
+      var team = DCS.engine.world.getTeam(state, e.teamId);
+      if (news(state, m, 'mv:' + e.year + ':' + (e.in || '') + ':' + (e.out || '') + ':' + e.reason, kind, e.year, { nick: e.nick || '?', team: team ? team.name : '' })) moves++;
+    });
+
+    /* récords personales */
+    var h = hist[hist.length - 1];
+    if (h && hist.length >= 2 && h.rating != null && h.rating >= 70 && h.rating === state.career.bestRating) {
+      news(state, m, 'rec:rating:' + h.year, 'recRating', h.year, { rating: Math.round(h.rating) }, { pop: 2 });
+    }
+    var titles = (state.career && state.career.titles) || 0;
+    TITLE_MILESTONES.forEach(function (n) { if (titles >= n) news(state, m, 'rec:titles:' + n, 'recTitles', state.year, { n: n }, { pop: 2 }); });
+
+    /* polémicas: eventos de vestuario/club ya resueltos */
+    ((s && s.events) || []).forEach(function (e) {
+      if (!e || !e.resolved || !CONTRO[e.key]) return;
+      news(state, m, 'contro:' + (e.year || s.year) + ':' + e.key, 'contro', e.year || s.year, { ev: e.key }, { pop: 1, pressure: 5 });
+    });
+    return m.feed.length + Object.keys(m.seen).length - before;
+  }
+
+  /** respuesta a una entrevista: única vía que toca reputación, moral y confianza */
+  function answer(state, mail, idx) {
+    var T = TONES[idx], p = state.player;
+    if (!T || !p || !mail || mail.resolved || !mail.meta || mail.meta.kind !== 'interview') return null;
+    var m = ensure(state), hot = m.pressure >= 70, meta = mail.meta;
+    p.reputation = U.clamp(p.reputation + T.rep, 0, 100);
+    p.morale = U.clamp(p.morale + T.morale - (hot ? 2 : 0), 0, 100);
+    m.popularity = clamp(m.popularity + T.pop);
+    m.pressure = clamp(m.pressure + T.pressure);
+    var vars = { rep: (T.rep > 0 ? '+' : '') + T.rep, pop: (T.pop > 0 ? '+' : '') + T.pop, pressure: (T.pressure > 0 ? '+' : '') + T.pressure, who: '' };
+    var key = 'media.iv.out' + idx;
+    if (idx === 2 && meta.rivalId) {
+      var rv = m.rivals[meta.rivalId] || (m.rivals[meta.rivalId] = { name: meta.rival || '', elims: 0, heat: 0 });
+      rv.heat = Math.min(5, rv.heat + 1);
+      vars.who = rv.name; key = 'media.iv.out2rival';
+    } else if (T.bond && DCS.engine.persona) {
+      var team = DCS.engine.world.getTeam(state, p.teamId);
+      var mates = team ? team.roster.filter(function (x) { return x && !x.isPlayer; }) : [];
+      mates.sort(function (a, b) { return (T.bond > 0 ? b.rating - a.rating : a.rating - b.rating) || (a.id < b.id ? -1 : 1); });
+      if (mates[0]) {
+        DCS.engine.persona.bond(state, mates[0], T.bond, T.bond > 0 ? 'press_praise' : 'press_blame');
+        vars.who = mates[0].nick;
+        key = 'media.iv.out' + idx + 'mate';
+      }
+    }
+    if (hot) key += 'Hot';
+    m.log.unshift({ y: state.year, topic: meta.topic, tone: idx });
+    if (m.log.length > 12) m.log.length = 12;
+    DCS.engine.inbox.resolve(state, mail.id, key, null, vars);
+    return t(key, vars, '');
+  }
+
+  function newsText(n) {
+    var v = {};
+    for (var k in n.vars) v[k] = n.vars[k];
+    if (n.kind === 'contro') v.topic = t('media.topic.' + n.vars.ev, null, n.vars.ev);
+    return t('media.news.' + n.kind + '.v' + n.v, v, '');
+  }
+  /** datos de la pantalla de prensa (lectura) */
+  function view(state) {
+    if (!state || !state.player) return null;
+    var m = ensure(state);
+    var rivals = Object.keys(m.rivals).map(function (id) { return m.rivals[id]; })
+      .filter(function (r) { return r.elims >= 2 || r.heat > 0; })
+      .sort(function (a, b) { return (b.elims + b.heat) - (a.elims + a.heat); }).slice(0, 4);
+    return {
+      recognition: recognition(state), popularity: m.popularity, reputation: Math.round(state.player.reputation), pressure: m.pressure,
+      feed: m.feed.slice(0, 15).map(function (n) { return { year: n.year, kind: n.kind, text: newsText(n) }; }),
+      rivals: rivals
+    };
+  }
+
+  /** coherencia de la narrativa (la usan los tests): lista de problemas */
+  function audit(state) {
+    var m = state.media, bad = [];
+    if (!m) return bad;
+    var keys = {}, byId = {};
+    tournaments(state).forEach(function (r) { byId[r.id] = r; });
+    m.feed.forEach(function (n) {
+      if (keys[n.k]) bad.push('repetida ' + n.k);
+      keys[n.k] = 1;
+      if (!m.seen[n.k]) bad.push('sin registrar ' + n.k);
+      if (n.year > state.year) bad.push('futura ' + n.k);
+      if (n.k.indexOf('tour:') === 0) {
+        var r = byId[n.k.slice(5)];
+        if (!r) bad.push('torneo inexistente ' + n.k);
+        else if (tourKind(r) !== n.kind) bad.push('contradice el resultado ' + n.k + ' (' + n.kind + ' vs ' + tourKind(r) + ')');
+      }
+      if (n.kind === 'rivalry') {
+        var rv = m.rivals[n.vars.oppId];
+        if (!rv || rv.elims < n.vars.n) bad.push('rivalidad sin base ' + n.k);
+      }
+      if (!newsText(n)) bad.push('sin texto ' + n.k);
+    });
+    if (m.popularity < 0 || m.popularity > 100 || m.pressure < 0 || m.pressure > 100) bad.push('medida fuera de rango');
+    return bad;
+  }
+
+  DCS.engine = DCS.engine || {};
+  DCS.engine.media = {
+    TONES: TONES, FEED_MAX: FEED_MAX, IV_PER_YEAR: IV_PER_YEAR,
+    ensure: ensure, sync: sync, answer: answer, view: view, audit: audit,
+    recognition: recognition, tourKind: tourKind
+  };
+
+  if (DCS.i18n && DCS.i18n.catalogs) {
+    var MEDIA_I18N = {
+      es: {
+        title: 'Prensa', sub: 'Lo que se publica de ti sale de lo que ha pasado de verdad en tu carrera. Las entrevistas llegan a la bandeja.',
+        recognition: 'Reconocimiento competitivo', recognitionHint: 'Lo que dicen tus resultados: títulos y puestos, con más peso los recientes.',
+        popularity: 'Popularidad', popularityHint: 'Cuánto te sigue la afición. Sube con los focos y las declaraciones llamativas.',
+        reputation: 'Reputación profesional', reputationHint: 'Cómo te ve el circuito: clubes, compañeros y organizadores.',
+        pressure: 'Presión', pressureHint: 'El foco encima de ti. Por encima de 70, las entrevistas te desgastan la moral.',
+        feed: 'Noticias', empty: 'Todavía no se ha escrito nada sobre ti.', rivals: 'Rivalidades', rivalLine: '{{name}} · te ha eliminado {{n}} veces',
+        rivalHeat: ' · tensión {{h}}/5',
+        topic: { internal_conflict: 'un conflicto interno', persona_clash: 'una bronca en el vestuario', contract_dispute: 'una disputa de contrato', bench_threat: 'la amenaza de banquillo', roster_tension: 'la tensión en la plantilla', coach_fired: 'el despido del entrenador', results_crisis: 'la crisis de resultados', bad_loss_fallout: 'la resaca de una derrota dolorosa' },
+        news: {
+          title: { v0: '{{team}} gana {{event}}', v1: 'Título para {{team}} en {{event}}', v2: '{{event}} ya tiene campeón: {{team}}' },
+          bigTitle: { v0: '¡{{team}} conquista {{event}}!', v1: 'Golpe en la escena: {{team}} se lleva {{event}}', v2: '{{event}} corona a {{team}}' },
+          final: { v0: '{{team}} cae en la final de {{event}} ante {{opp}}', v1: 'Subcampeonato para {{team}} en {{event}}', v2: '{{opp}} le niega {{event}} a {{team}} en la final' },
+          groups: { v0: '{{team}} se despide de {{event}} en la fase de grupos', v1: 'Tropiezo: {{team}} no pasa de grupos en {{event}}', v2: '{{event}} se le atraganta a {{team}} desde el principio' },
+          elim: { v0: '{{opp}} elimina a {{team}} de {{event}}', v1: '{{team}} cae ante {{opp}} en {{event}} ({{place}}.º)', v2: 'Fin del camino en {{event}}: {{opp}} apea a {{team}}' },
+          proDebut: { v0: 'Debut profesional con {{team}}', v1: 'Primer partido oficial: te estrenas con {{team}}', v2: '{{team}} te da la alternativa en el profesionalismo' },
+          debut: { v0: 'Te estrenas con la camiseta de {{team}}', v1: 'Primer torneo con {{team}}', v2: 'Nueva etapa: debut con {{team}}' },
+          signIn: { v0: '{{team}} incorpora a {{nick}}', v1: '{{nick}} llega a {{team}}', v2: 'Fichaje en {{team}}: {{nick}}' },
+          signOut: { v0: '{{nick}} sale de {{team}}', v1: '{{team}} y {{nick}} separan sus caminos', v2: 'Baja en {{team}}: {{nick}}' },
+          retire: { v0: '{{nick}} se retira; {{team}} pierde a un veterano', v1: 'Adiós de {{nick}} a la competición', v2: '{{nick}} cuelga el ratón tras su etapa en {{team}}' },
+          recRating: { v0: 'Récord personal: tu mejor temporada ({{rating}})', v1: 'Nunca habías rendido así: {{rating}} de valoración', v2: 'Temporada de récord con {{rating}} de nota' },
+          recTitles: { v0: '{{n}} títulos en tu carrera', v1: 'Ya suman {{n}} trofeos', v2: 'Hito: {{n}} títulos como profesional' },
+          rivalry: { v0: 'Nace una rivalidad: {{opp}} te ha eliminado {{n}} veces', v1: '{{opp}} vuelve a ser tu verdugo ({{n}} eliminaciones)', v2: 'Otra vez {{opp}}: ya van {{n}}' },
+          contro: { v0: 'La prensa se hace eco de {{topic}}', v1: 'Ruido alrededor del club por {{topic}}', v2: 'Polémica: trasciende {{topic}}' }
+        },
+        iv: {
+          from: 'Prensa', summary: 'Te piden declaraciones. Lo que digas cuenta.', body: 'Tienes un micrófono delante. Elige el tono: la reputación, la afición, la presión y tu vestuario lo notarán.',
+          q: {
+            title: '¿Qué ha significado ganar {{event}}?', bigTitle: 'Campeones de {{event}}: ¿y ahora qué?', final: '¿Qué faltó en la final de {{event}}?',
+            elim: '¿Qué pasó contra {{opp}} en {{event}}?', rivalry: '{{opp}} os ha eliminado {{n}} veces. ¿Es vuestra bestia negra?',
+            contro: '¿Qué hay de cierto en {{topic}}?', proDebut: 'Primer partido como profesional con {{team}}: ¿cómo te sientes?'
+          },
+          a0: 'Humilde: mérito del equipo y a seguir trabajando', a1: 'Seguro: confiamos en nuestro nivel', a2: 'Provocador: lanzar un dardo',
+          out0: 'Discurso medido. Reputación {{rep}}, presión {{pressure}}.', out0mate: 'Repartes el mérito con {{who}}, que lo agradece. Reputación {{rep}}, presión {{pressure}}.',
+          out1: 'Mensaje firme que gusta a la afición. Popularidad {{pop}}, presión {{pressure}}.', out1mate: 'Mensaje firme que gusta a la afición. Popularidad {{pop}}, presión {{pressure}}.',
+          out2: 'El titular corre como la pólvora. Popularidad {{pop}}, reputación {{rep}}, presión {{pressure}}.', out2mate: 'Señalas a {{who}} y no le sienta bien. Popularidad {{pop}}, reputación {{rep}}, presión {{pressure}}.',
+          out2rival: 'Avivas la rivalidad con {{who}}. Popularidad {{pop}}, reputación {{rep}}, presión {{pressure}}.',
+          hot: ' La presión te pasa factura: la moral se resiente.', expired: 'No contestaste a tiempo y la entrevista no se publicó.'
+        }
+      },
+      en: {
+        title: 'Press', sub: 'What gets written about you comes from what really happened in your career. Interviews arrive in the inbox.',
+        recognition: 'Competitive recognition', recognitionHint: 'What your results say: titles and placings, recent ones weigh more.',
+        popularity: 'Popularity', popularityHint: 'How much fans follow you. Rises with the spotlight and bold statements.',
+        reputation: 'Professional reputation', reputationHint: 'How the circuit sees you: clubs, teammates and organizers.',
+        pressure: 'Pressure', pressureHint: 'The spotlight on you. Above 70, interviews wear your morale down.',
+        feed: 'News', empty: 'Nothing has been written about you yet.', rivals: 'Rivalries', rivalLine: '{{name}} · knocked you out {{n}} times',
+        rivalHeat: ' · tension {{h}}/5',
+        topic: { internal_conflict: 'an internal conflict', persona_clash: 'a locker-room clash', contract_dispute: 'a contract dispute', bench_threat: 'the threat of the bench', roster_tension: 'roster tension', coach_fired: 'the coach being fired', results_crisis: 'the results crisis', bad_loss_fallout: 'the fallout of a painful loss' },
+        news: {
+          title: { v0: '{{team}} win {{event}}', v1: 'Title for {{team}} at {{event}}', v2: '{{event}} has a champion: {{team}}' },
+          bigTitle: { v0: '{{team}} conquer {{event}}!', v1: 'Shock on the scene: {{team}} take {{event}}', v2: '{{event}} crowns {{team}}' },
+          final: { v0: '{{team}} fall to {{opp}} in the {{event}} final', v1: 'Runner-up finish for {{team}} at {{event}}', v2: '{{opp}} deny {{team}} the {{event}} title' },
+          groups: { v0: '{{team}} exit {{event}} in the group stage', v1: 'Stumble: {{team}} fail to get out of the {{event}} groups', v2: '{{event}} goes wrong for {{team}} from the start' },
+          elim: { v0: '{{opp}} knock {{team}} out of {{event}}', v1: '{{team}} fall to {{opp}} at {{event}} ({{place}})', v2: 'End of the road at {{event}}: {{opp}} eliminate {{team}}' },
+          proDebut: { v0: 'Pro debut with {{team}}', v1: 'First official match: you debut for {{team}}', v2: '{{team}} hand you your pro break' },
+          debut: { v0: 'You debut in the {{team}} jersey', v1: 'First tournament with {{team}}', v2: 'New chapter: debut with {{team}}' },
+          signIn: { v0: '{{team}} add {{nick}}', v1: '{{nick}} joins {{team}}', v2: 'Signing at {{team}}: {{nick}}' },
+          signOut: { v0: '{{nick}} leaves {{team}}', v1: '{{team}} and {{nick}} part ways', v2: 'Departure at {{team}}: {{nick}}' },
+          retire: { v0: '{{nick}} retires; {{team}} lose a veteran', v1: '{{nick}} says goodbye to competition', v2: '{{nick}} hangs up the mouse after {{team}}' },
+          recRating: { v0: 'Personal record: your best season ({{rating}})', v1: 'Never this good: a {{rating}} rating', v2: 'Record season with a {{rating}} rating' },
+          recTitles: { v0: '{{n}} career titles', v1: '{{n}} trophies and counting', v2: 'Milestone: {{n}} titles as a pro' },
+          rivalry: { v0: 'A rivalry is born: {{opp}} have knocked you out {{n}} times', v1: '{{opp}} are your nemesis again ({{n}} eliminations)', v2: '{{opp}} again: that makes {{n}}' },
+          contro: { v0: 'The press picks up on {{topic}}', v1: 'Noise around the club over {{topic}}', v2: 'Controversy: word gets out about {{topic}}' }
+        },
+        iv: {
+          from: 'Press', summary: 'They want a statement. What you say counts.', body: 'There is a microphone in front of you. Pick the tone: reputation, fans, pressure and your locker room will notice.',
+          q: {
+            title: 'What did winning {{event}} mean?', bigTitle: '{{event}} champions: what now?', final: 'What was missing in the {{event}} final?',
+            elim: 'What happened against {{opp}} at {{event}}?', rivalry: '{{opp}} have knocked you out {{n}} times. Are they your nemesis?',
+            contro: 'How much truth is there in {{topic}}?', proDebut: 'First pro match with {{team}}: how do you feel?'
+          },
+          a0: 'Humble: credit the team and keep working', a1: 'Confident: we trust our level', a2: 'Provocative: take a jab',
+          out0: 'A measured answer. Reputation {{rep}}, pressure {{pressure}}.', out0mate: 'You share the credit with {{who}}, who appreciates it. Reputation {{rep}}, pressure {{pressure}}.',
+          out1: 'A firm message fans love. Popularity {{pop}}, pressure {{pressure}}.', out1mate: 'A firm message fans love. Popularity {{pop}}, pressure {{pressure}}.',
+          out2: 'The headline spreads like wildfire. Popularity {{pop}}, reputation {{rep}}, pressure {{pressure}}.', out2mate: 'You point at {{who}} and they do not take it well. Popularity {{pop}}, reputation {{rep}}, pressure {{pressure}}.',
+          out2rival: 'You fuel the rivalry with {{who}}. Popularity {{pop}}, reputation {{rep}}, pressure {{pressure}}.',
+          hot: ' The pressure takes its toll: your morale suffers.', expired: 'You did not answer in time and the interview was not published.'
+        }
+      }
+    };
+    ['es', 'en'].forEach(function (code) {
+      var cat = DCS.i18n.catalogs[code];
+      if (!cat) return;
+      var iv = MEDIA_I18N[code].iv;
+      ['out0', 'out0mate', 'out1', 'out1mate', 'out2', 'out2mate', 'out2rival'].forEach(function (k) { iv[k + 'Hot'] = iv[k] + iv.hot; });
+      cat.media = MEDIA_I18N[code];
+      if (cat.inbox) {
+        cat.inbox.press = MEDIA_I18N[code].title;
+        if (cat.inbox.cat) cat.inbox.cat.press = MEDIA_I18N[code].title;
+      }
+      if (cat.persona && cat.persona.mem) {
+        cat.persona.mem.press_praise = code === 'es' ? 'le diste el mérito ante la prensa' : 'you credited them to the press';
+        cat.persona.mem.press_blame = code === 'es' ? 'le señalaste ante la prensa' : 'you blamed them to the press';
+      }
+    });
+  }
+})(window.DCS = window.DCS || {});
+</script>
+<script>
+/* ============================================================
    STATE / GAME — fachada única entre la interfaz y el motor
    ------------------------------------------------------------
    La UI no toca el motor directamente. Cada acción muta el estado
@@ -19876,6 +20258,8 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       var p = game.state.player;
       var c = game.state.career;
       if (p.reputation > c.peakReputation) c.peakReputation = Math.round(p.reputation);
+      /* MEDIA-01: noticias y entrevistas de lo que ya ha pasado (idempotente, sin rng) */
+      if (DCS.engine.media) DCS.engine.media.sync(game.state);
       DCS.store.save(game.state);
       /* FIX-01: avisa una vez cada vez que el guardado pasa a fallar.
          'blocked' ya lo explica la portada (solo vive en la pestaña). */
@@ -20083,6 +20467,11 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       return atomic(function (s) { DCS.engine.inbox.remove(s, id); return { ok: true }; });
     },
 
+    /** MEDIA-01: prensa (reconocimiento, popularidad, reputación, presión, noticias, rivalidades) */
+    mediaView: function () {
+      return game.state && DCS.engine.media ? DCS.engine.media.view(game.state) : null;
+    },
+
     /** Acción de un correo. Devuelve { ok, act, msg?, center?, nav?, expired?, negotiate? }. */
     mailAction: function (mailId, actIdx) {
       var mail = inboxGet(game.state, mailId);
@@ -20139,6 +20528,11 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
           if (evOut && evOut.outcomeKey && DCS.t) outcome = DCS.t(evOut.outcomeKey, evOut.vars || {}, outcome || '');
           DCS.engine.inbox.resolve(s, mailId, null, outcome || '');
           return String(outcome || DCS.t('inbox.actionDone')).slice(0, 110);
+        };
+      } else if (act.id === 'interview') {
+        run = function (s) {
+          var said = DCS.engine.media.answer(s, inboxGet(s, mailId), act.value);
+          return said ? String(said).slice(0, 110) : DCS.t('inbox.alreadyResolved');
         };
       } else if (act.id === 'preseason-accept' || act.id === 'preseason-reject') {
         run = function (s) {
@@ -25765,6 +26159,31 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
   /* ---------------------------------------------------------
      BANDEJA DE ENTRADA
      --------------------------------------------------------- */
+  function mediaPanel(v) {
+    if (!v) return '';
+    var meter = function (k) {
+      return '<div><div class="kv"><span>' + c.esc(t('media.' + k)) + '</span><span><b>' + c.esc(String(v[k])) + '</b>/100</span></div>' +
+        '<p class="small muted">' + c.esc(t('media.' + k + 'Hint')) + '</p></div>';
+    };
+    var feed = v.feed.length
+      ? '<ul class="lines" style="overflow-wrap:anywhere">' + v.feed.map(function (n) {
+        return '<li><b>' + c.esc(String(n.year)) + '</b> · ' + c.esc(n.text) + '</li>';
+      }).join('') + '</ul>'
+      : '<p class="small muted">' + c.esc(t('media.empty')) + '</p>';
+    var rivals = v.rivals.length
+      ? '<h3 class="mt">' + c.esc(t('media.rivals')) + '</h3><ul class="lines">' + v.rivals.map(function (r) {
+        return '<li>' + c.esc(t('media.rivalLine', { name: r.name, n: r.elims })) + (r.heat ? c.esc(t('media.rivalHeat', { h: r.heat })) : '') + '</li>';
+      }).join('') + '</ul>'
+      : '';
+    return c.card({
+      title: t('media.title'),
+      body: '<p class="small muted">' + c.esc(t('media.sub')) + '</p>' +
+        '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px" aria-label="' + c.esc(t('media.title')) + '">' +
+        meter('recognition') + meter('popularity') + meter('reputation') + meter('pressure') + '</div>' +
+        '<h3 class="mt">' + c.esc(t('media.feed')) + '</h3>' + feed + rivals
+    });
+  }
+
   S.inbox = function (state, filter, openId) {
     filter = filter || 'all';
     var IB = DCS.engine.inbox;
@@ -25775,11 +26194,14 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
       { id: 'unread', label: t('inbox.unread') },
       { id: 'tournaments', label: t('inbox.tournaments') },
       { id: 'team', label: t('inbox.team') },
+      { id: 'press', label: t('inbox.press') },
       { id: 'system', label: t('inbox.system') }
     ];
     var head = '<div class="page-head"><div><h2>' + t('inbox.title') + '</h2>' +
       '<div class="sub">' + IB.unreadCount(state) + ' ' + t('inbox.unread').toLowerCase() + '</div></div></div>' +
       c.tabs(filters, filter, 'tab-inbox');
+    /* MEDIA-01: panel de prensa encima de las entrevistas */
+    if (filter === 'press' && !openId) head += mediaPanel(DCS.game.mediaView());
 
     if (openId) {
       var mail = IB.get(state, openId);

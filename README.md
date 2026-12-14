@@ -105,6 +105,19 @@ el azar de la partida; `roleRating(attrs, rol)` (la misma evaluación que el `ov
 protagonista) reproduce el rating ±2. Siguen al rating cada año y las partidas antiguas
 se migran al cargar. `node tools/npc-test.js`. Talentos y scouting: DCS-09.
 
+**Prensa y entrevistas** (MEDIA-01, `DCS.engine.media`, pestaña Bandeja → Prensa): las
+noticias salen solo de hechos ya cerrados (torneos registrados, debuts, traspasos del
+mundo en tu club, récords, rivalidades por eliminaciones repetidas y polémicas de
+eventos ya resueltos). Cada hecho tiene una clave única, así que no se repite ni se
+contradice, y el titular varía sin repetir el último de su tipo. No usa el azar.
+Hay tres medidas distintas: **reconocimiento competitivo** (derivado de los
+resultados, no se guarda), **popularidad** (afición) y **reputación profesional**
+(`player.reputation`), más la **presión**. Las entrevistas (máx. 3 al año, una abierta
+y caducan al cambiar de año) ofrecen tono humilde, seguro o provocador. Cambian la
+reputación, la popularidad, la presión y la moral (con presión ≥ 70 desgastan), la
+confianza de un compañero y la tensión con un rival. Sin respuestas, la carrera se
+simula igual que antes. `MD.audit(state)` valida la narrativa. `node tools/media-test.js`.
+
 **Plan de entrenamiento** (FIX-04, `DCS.engine.progression`): la rutina semanal del
 año (ranked, scrims, mecánica, repeticiones, héroes, rivales, colectivo, descanso) se
 elige entre temporadas y persiste. Seis planes; cada hora cuesta energía, rinde con
