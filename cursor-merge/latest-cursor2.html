@@ -248,15 +248,38 @@
     'Fight for promotion': 'phrase.expectPromote',
     'Win the division': 'phrase.expectWinDiv',
     /* QA-01: notas de mercado guardadas como texto (cadenas en V2) */
-    'Tu balance reciente es muy negativo.': 'v2.wlog.balanceBad'
+    'Tu balance reciente es muy negativo.': 'v2.wlog.balanceBad',
+    /* Notas de desarrollo de fin de temporada (texto guardado en español) */
+    'Temporada de explosión: todo lo que entrenas cuaja de golpe.': 'v2.dev.breakout',
+    'Te has estancado. El trabajo no se traduce en juego.': 'v2.dev.slump',
+    'Temporada plana: ni avances ni retrocesos evidentes.': 'v2.dev.flat',
+    'Progresión discreta pero real.': 'v2.dev.modest'
   };
+
+  /* La nota guarda la etiqueta del atributo en el idioma activo al
+     simular; se busca en cualquier catálogo y se pinta en el actual. */
+  function attrVar(v) {
+    var low = String(v.attr || '').toLowerCase();
+    for (var code in catalogs) {
+      var a = catalogs[code] && catalogs[code].attrs;
+      if (!a) continue;
+      for (var k in a) {
+        if (String(a[k]).toLowerCase() === low) {
+          return { attr: String(resolve('attrs.' + k, null, a[k])).toLowerCase() };
+        }
+      }
+    }
+    return v;
+  }
 
   /* QA-01: frases del registro del mundo con nombres variables. El log
      guarda el texto en español; se traduce al pintarlo. */
   var PHRASE_PATTERNS = [
     [/^(.+) cae a Tier (\d+)\.$/, 'v2.wlog.tierDown', ['team', 'tier']],
     [/^(.+) cierra su división de Dota 2\. (.+) ocupa su lugar\.$/, 'v2.wlog.folds', ['team', 'fresh']],
-    [/^(.+) reestructura su plantilla\.$/, 'v2.wlog.rebuild', ['team']]
+    [/^(.+) reestructura su plantilla\.$/, 'v2.wlog.rebuild', ['team']],
+    [/^Progreso claro en (.+)\.$/, 'v2.dev.up', ['attr'], attrVar],
+    [/^Retroceso en (.+)\.$/, 'v2.dev.down', ['attr'], attrVar]
   ];
 
   var i18n = {
@@ -392,6 +415,7 @@
         if (!pm) continue;
         var pv = {};
         PHRASE_PATTERNS[pi][2].forEach(function (name, j) { pv[name] = pm[j + 1]; });
+        if (PHRASE_PATTERNS[pi][3]) pv = PHRASE_PATTERNS[pi][3](pv);
         return resolve(PHRASE_PATTERNS[pi][1], pv, s);
       }
       if (s.indexOf('.') > 0) {
@@ -597,6 +621,14 @@ DCS.i18n.register("en", {"calendar":{"week":"Wk {{a}}","weeks":"Wk {{a}}–{{b}}
         folds: '{{team}} cierra su división de Dota 2. {{fresh}} ocupa su lugar.',
         rebuild: '{{team}} reestructura su plantilla.',
         balanceBad: 'Tu balance reciente es muy negativo.'
+      },
+      dev: {
+        up: 'Progreso claro en {{attr}}.',
+        down: 'Retroceso en {{attr}}.',
+        breakout: 'Temporada de explosión: todo lo que entrenas cuaja de golpe.',
+        slump: 'Te has estancado. El trabajo no se traduce en juego.',
+        flat: 'Temporada plana: ni avances ni retrocesos evidentes.',
+        modest: 'Progresión discreta pero real.'
       }
     },
     en: {
@@ -647,6 +679,14 @@ DCS.i18n.register("en", {"calendar":{"week":"Wk {{a}}","weeks":"Wk {{a}}–{{b}}
         folds: '{{team}} closes its Dota 2 division. {{fresh}} takes its place.',
         rebuild: '{{team}} rebuilds its roster.',
         balanceBad: 'Your recent record is very negative.'
+      },
+      dev: {
+        up: 'Clear progress in {{attr}}.',
+        down: 'Decline in {{attr}}.',
+        breakout: 'Breakout season: everything you train clicks at once.',
+        slump: 'You have stalled. The work is not showing in your play.',
+        flat: 'Flat season: no clear gains or losses.',
+        modest: 'Modest but real progress.'
       }
     }
   };
@@ -1363,7 +1403,7 @@ a { color: var(--ember); }
   position: absolute; left: 14px; right: 14px; top: 0; height: 1px;
   background: linear-gradient(90deg, transparent, rgba(255, 107, 61, .55), transparent);
 }
-.card-head { display: flex; align-items: center; gap: 8px; padding: 16px 16px 0; }
+.card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 16px 16px 0; }
 .card-head h3 {
   font-size: var(--fz-label); text-transform: uppercase; letter-spacing: var(--track-label);
   color: var(--text-3); font-weight: 700;
@@ -1612,6 +1652,14 @@ a { color: var(--ember); }
 .adv-keys { flex: none; color: var(--text-3); font-size: var(--fz-label); white-space: nowrap; }
 .adv-keys kbd { font-family: var(--mono); font-size: var(--fz-label); border: 1px solid var(--line); border-radius: 2px; padding: 0 4px; }
 @media (max-width: 1024px) { .adv-keys { display: none; } }
+/* En pantallas muy anchas las barras alinean su contenido con la columna
+   de .main (máx. 1680px) en vez de pegarlo a los bordes de la ventana. */
+@media (min-width: 1760px) {
+  .topbar-row, .nav, .advance {
+    padding-left: calc((100% - 1680px) / 2 + var(--sp-5));
+    padding-right: calc((100% - 1680px) / 2 + var(--sp-5));
+  }
+}
 /* UI-08: botón de sonido de la topbar, solo icono a cualquier ancho (con texto
    desbordaba la topbar a 1366 px); el estado va en aria-label/title */
 .sfx-toggle { flex: none; white-space: nowrap; }
@@ -5642,6 +5690,7 @@ a { color: var(--ember); }
 .tm-ct-s.is-warn { color: var(--loss-text); font-weight: var(--fw-semibold); }
 @media (max-width: 760px) {
   .tm-hero { grid-template-columns: auto minmax(0, 1fr); }
+  .tm-hero .pf-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tm-hero .pf-chips .badge { white-space: normal; height: auto; min-height: var(--h-control-sm); text-align: left; }
   .tm-roster { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -25930,7 +25979,7 @@ DCS.assetsInline['tour-dreamleague'] = 'data:image/png;base64,iVBORw0KGgoAAAANSU
     }
 
     if (h.devNotes && h.devNotes.length) {
-      body += '<ul class="lines mt">' + h.devNotes.map(function (n) { return '<li>' + c.esc(n) + '</li>'; }).join('') + '</ul>';
+      body += '<ul class="lines mt">' + h.devNotes.map(function (n) { return '<li>' + c.esc(tPhrase(n)) + '</li>'; }).join('') + '</ul>';
     }
 
     return '<div class="tl-detail">' + body + '</div>';
